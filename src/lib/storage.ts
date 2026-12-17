@@ -10,7 +10,9 @@ import {
   UserSession,
   FieldUnitBunch,
   RepositoryFile,
-  ApprenticeshipReturn
+  ApprenticeshipReturn,
+  PlacementCompany,
+  PlacementSubmission
 } from '../types/portal';
 
 /* =========================================================================
@@ -841,6 +843,153 @@ export const upsertApprenticeshipReturn = async (
   if (error) {
     console.error('Failed to save apprenticeship return', error);
     throw new Error(error.message || 'Failed to save apprenticeship return');
+  }
+};
+
+/* =========================================================================
+   CAMPUS PLACEMENT
+   ========================================================================= */
+
+const parseJsonArray = (v: any): any[] => {
+  if (Array.isArray(v)) return v;
+  if (typeof v === 'string') {
+    try { const p = JSON.parse(v); return Array.isArray(p) ? p : []; } catch { return []; }
+  }
+  return [];
+};
+
+const dateOnly = (v: any): string => (v ? String(v).slice(0, 10) : '');
+
+const toPlacementCompany = (r: any): PlacementCompany => ({
+  id: r.id,
+  companyName: r.company_name ?? '',
+  sector: r.sector ?? '',
+  location: r.location ?? '',
+  contactPerson: r.contact_person ?? '',
+  contactPhone: r.contact_phone ?? '',
+  contactEmail: r.contact_email ?? '',
+  tradesRequired: parseJsonArray(r.trades_required),
+  vacancies: r.vacancies ?? null,
+  eligibility: r.eligibility ?? '',
+  salaryPackage: r.salary_package ?? '',
+  driveMode: (r.drive_mode ?? 'CAMPUS') as PlacementCompany['driveMode'],
+  driveFrom: dateOnly(r.drive_from),
+  driveTo: dateOnly(r.drive_to),
+  dataDeadline: dateOnly(r.data_deadline),
+  remarks: r.remarks ?? '',
+  targetScope: (r.target_scope ?? 'ALL') as PlacementCompany['targetScope'],
+  targetZones: parseJsonArray(r.target_zones),
+  targetUnitIds: parseJsonArray(r.target_unit_ids),
+  status: (r.status ?? 'OPEN') as PlacementCompany['status'],
+  createdBy: r.created_by ?? undefined,
+  createdAt: r.created_at ?? undefined,
+  updatedAt: r.updated_at ?? undefined
+});
+
+// created_at / updated_at are maintained by MySQL, so they are not sent.
+const fromPlacementCompany = (c: PlacementCompany) => ({
+  id: c.id,
+  company_name: c.companyName,
+  sector: c.sector || null,
+  location: c.location || null,
+  contact_person: c.contactPerson || null,
+  contact_phone: c.contactPhone || null,
+  contact_email: c.contactEmail || null,
+  trades_required: c.tradesRequired ?? [],
+  vacancies: c.vacancies ?? null,
+  eligibility: c.eligibility || null,
+  salary_package: c.salaryPackage || null,
+  drive_mode: c.driveMode,
+  drive_from: c.driveFrom || null,
+  drive_to: c.driveTo || null,
+  data_deadline: c.dataDeadline || null,
+  remarks: c.remarks || null,
+  target_scope: c.targetScope,
+  target_zones: c.targetZones ?? [],
+  target_unit_ids: c.targetUnitIds ?? [],
+  status: c.status,
+  created_by: c.createdBy ?? null
+});
+
+const toPlacementSubmission = (r: any): PlacementSubmission => ({
+  id: r.id,
+  companyId: r.company_id,
+  fieldUnitId: r.field_unit_id,
+  fieldUnitName: r.field_unit_name ?? '',
+  zone: r.zone ?? '',
+  district: r.district ?? '',
+  driveDate: dateOnly(r.drive_date),
+  traineesAppeared: Number(r.trainees_appeared ?? 0),
+  offerLettersIssued: Number(r.offer_letters_issued ?? 0),
+  submittedBy: r.submitted_by ?? undefined,
+  createdAt: r.created_at ?? undefined,
+  updatedAt: r.updated_at ?? undefined
+});
+
+const fromPlacementSubmission = (p: PlacementSubmission) => ({
+  id: p.id,
+  company_id: p.companyId,
+  field_unit_id: p.fieldUnitId,
+  field_unit_name: p.fieldUnitName,
+  zone: p.zone,
+  district: p.district,
+  drive_date: p.driveDate || null,
+  trainees_appeared: p.traineesAppeared,
+  offer_letters_issued: p.offerLettersIssued,
+  submitted_by: p.submittedBy ?? null
+});
+
+export const getPlacementCompanies = async (): Promise<PlacementCompany[]> => {
+  const { data, error } = await supabase
+    .from('placement_companies')
+    .select('*')
+    .order('created_at', { ascending: false });
+  if (error) {
+    console.error('Failed to fetch placement companies', error);
+    throw new Error(error.message || 'Failed to fetch placement companies');
+  }
+  return (data ?? []).map(toPlacementCompany);
+};
+
+export const upsertPlacementCompany = async (c: PlacementCompany): Promise<void> => {
+  const { error } = await supabase
+    .from('placement_companies')
+    .upsert(fromPlacementCompany(c), { onConflict: 'id' });
+  if (error) {
+    console.error('Failed to save placement company', error);
+    throw new Error(error.message || 'Failed to save placement company');
+  }
+};
+
+export const deletePlacementCompany = async (id: string): Promise<void> => {
+  const { error } = await supabase.from('placement_companies').delete().eq('id', id);
+  if (error) {
+    console.error('Failed to delete placement company', error);
+    throw new Error(error.message || 'Failed to delete placement company');
+  }
+};
+
+export const getPlacementSubmissions = async (
+  filter: { fieldUnitId?: string; companyId?: string } = {}
+): Promise<PlacementSubmission[]> => {
+  let q = supabase.from('placement_submissions').select('*');
+  if (filter.fieldUnitId) q = q.eq('field_unit_id', filter.fieldUnitId);
+  if (filter.companyId) q = q.eq('company_id', filter.companyId);
+  const { data, error } = await q;
+  if (error) {
+    console.error('Failed to fetch placement submissions', error);
+    throw new Error(error.message || 'Failed to fetch placement submissions');
+  }
+  return (data ?? []).map(toPlacementSubmission);
+};
+
+export const upsertPlacementSubmission = async (p: PlacementSubmission): Promise<void> => {
+  const { error } = await supabase
+    .from('placement_submissions')
+    .upsert(fromPlacementSubmission(p), { onConflict: 'id' });
+  if (error) {
+    console.error('Failed to save placement submission', error);
+    throw new Error(error.message || 'Failed to save placement submission');
   }
 };
 
