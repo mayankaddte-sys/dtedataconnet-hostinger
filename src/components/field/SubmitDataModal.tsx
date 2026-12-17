@@ -365,8 +365,8 @@ export const SubmitDataModal: React.FC<SubmitDataModalProps> = ({
       googleFormResponseId: googleFormResponseId.trim() || undefined,
       uploadedDocumentName: finalDocName,
       uploadedDocumentUrl: uploadedFileUrl || digitalSignatureUrl || undefined,
-      signedLetterDispatchNumber: dispatchNumber.trim() || undefined,
-      signedLetterDate: dispatchDate || undefined,
+      signedLetterDispatchNumber: signedLetterRequired ? (dispatchNumber.trim() || undefined) : existingSubmission?.signedLetterDispatchNumber,
+      signedLetterDate: signedLetterRequired ? (dispatchDate || undefined) : existingSubmission?.signedLetterDate,
       digitalSignatureDataUrl: digitalSignatureUrl || undefined,
       signatureType: finalSignatureType,
       performaSubmissionFileName: performaSubmissionFileName.trim() || undefined,
@@ -946,7 +946,9 @@ export const SubmitDataModal: React.FC<SubmitDataModalProps> = ({
               </div>
             ) : null}
 
-            {/* SECTION: FINGER DIGITAL SIGNATURE & OFFICIAL LETTER AUTHENTICATION */}
+            {/* SECTION: FINGER DIGITAL SIGNATURE & OFFICIAL LETTER AUTHENTICATION —
+                shown only when the Directorate ticked the signed-letter requirement */}
+            {signedLetterRequired && (
             <div className="bg-white p-5 rounded-xl border border-indigo-200 shadow-xs space-y-4">
               <div className="flex items-center justify-between pb-2 border-b border-indigo-100 flex-wrap gap-2">
                 <div className="flex items-center gap-2 text-indigo-950 font-bold">
@@ -1165,6 +1167,7 @@ export const SubmitDataModal: React.FC<SubmitDataModalProps> = ({
                 </div>
               )}
             </div>
+            )}
 
             {/* Late submission justification textarea if required */}
             {isExpired && !isLocked && (
