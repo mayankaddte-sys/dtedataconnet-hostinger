@@ -51,6 +51,7 @@ import { NoticesView } from './components/views/NoticesView';
 import { DirectoryView } from './components/views/DirectoryView';
 import { RepositoryView } from './components/views/RepositoryView';
 import { ApprenticeshipView } from './components/views/ApprenticeshipView';
+import { PlacementView } from './components/views/PlacementView';
 import { ChangePasswordModal } from './components/auth/ChangePasswordModal';
 import { AutoEmailMonitorModal } from './components/modals/AutoEmailMonitorModal';
 import { ReminderDispatchSuccessModal } from './components/modals/ReminderDispatchSuccessModal';
@@ -1151,6 +1152,11 @@ export default function App() {
                 onDeleteFile={handleDeleteRepositoryFile}
               />
             )}
+            {/* MENU TAB: CAMPUS PLACEMENT */}
+            {activeMenu === 'PLACEMENT' && (
+              <PlacementView currentUser={currentUser} fieldUnits={fieldUnits} />
+            )}
+
              {/* MENU TAB: APPRENTICESHIP DATA RETURN */}
             {activeMenu === 'APPRENTICESHIP' && (
               currentUser.role === 'FIELD_ITI' ||

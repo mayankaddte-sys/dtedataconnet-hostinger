@@ -1,1 +1,17 @@
 @import "tailwindcss";
+
+
+/* Campus Placement: starred, blinking menu entry */
+@keyframes placement-star-blink {
+  0%, 100% { opacity: 1; transform: scale(1); filter: drop-shadow(0 0 4px rgba(251, 191, 36, 0.9)); }
+  50% { opacity: 0.25; transform: scale(0.8); filter: none; }
+}
+@keyframes placement-menu-glow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.55); background-color: rgba(251, 191, 36, 0.12); }
+  50% { box-shadow: 0 0 0 6px rgba(251, 191, 36, 0); background-color: rgba(251, 191, 36, 0.02); }
+}
+.placement-star-blink { animation: placement-star-blink 1s ease-in-out infinite; }
+.placement-menu-blink { animation: placement-menu-glow 1.6s ease-out infinite; color: #fde68a; }
+@media (prefers-reduced-motion: reduce) {
+  .placement-star-blink, .placement-menu-blink { animation: none; }
+}
