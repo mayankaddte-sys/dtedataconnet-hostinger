@@ -13,6 +13,7 @@ export type PortalNavMenu =
   | 'NOTICES'
   | 'DIRECTORY'
   | 'APPRENTICESHIP'
+  | 'PLACEMENT'
   | 'REPOSITORY'
   | 'DIRECTOR_VIEW';
 
@@ -600,6 +601,54 @@ export interface ApprenticeshipReturn {
   sanctionedSeats: number | null;
   totalAppointed: number | null;
   apprentices: ApprenticeRow[];
+  submittedBy?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+/* ============================================================
+   CAMPUS PLACEMENT
+   ============================================================ */
+
+export type PlacementDriveMode = 'CAMPUS' | 'POOL' | 'ONLINE';
+export type PlacementCompanyStatus = 'OPEN' | 'CLOSED';
+export type PlacementTargetScope = 'ALL' | 'ZONES' | 'UNITS';
+export interface PlacementCompany {
+  id: string;
+  companyName: string;
+  sector: string;
+  location: string;
+  contactPerson: string;
+  contactPhone: string;
+  contactEmail: string;
+  tradesRequired: string[];
+  vacancies: number | null;
+  eligibility: string;
+  salaryPackage: string;
+  driveMode: PlacementDriveMode;
+  driveFrom: string;
+  driveTo: string;
+  dataDeadline: string;
+  remarks: string;
+  targetScope: PlacementTargetScope;
+  targetZones: string[];
+  targetUnitIds: string[];
+  status: PlacementCompanyStatus;
+  createdBy?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface PlacementSubmission {
+  id: string;
+  companyId: string;
+  fieldUnitId: string;
+  fieldUnitName: string;
+  zone: string;
+  district: string;
+  driveDate: string;
+  traineesAppeared: number;
+  offerLettersIssued: number;
   submittedBy?: string;
   createdAt?: string;
   updatedAt?: string;
