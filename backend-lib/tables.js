@@ -24,5 +24,7 @@ export default {
   defaulter_notices: { pk: 'id', json: [] },
   field_unit_bunches: { pk: 'id', json: ['unit_ids'] },
    desk_repository_files: { pk: 'id', json: [] },
-  apprenticeship_returns: { pk: 'id', json: ['apprentices'] }
+  apprenticeship_returns: { pk: 'id', json: ['apprentices'] },
+  placement_companies: { pk: 'id', json: ['trades_required', 'target_zones', 'target_unit_ids'] },
+  placement_submissions: { pk: 'id', json: [] }
 };
