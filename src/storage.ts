@@ -48,6 +48,10 @@ const toFieldUnit = (r: any): FieldUnit => ({
   totalSeats: r.total_seats ?? undefined
 });
 
+// MySQL TINYINT(1) can arrive as 0/1, "0"/"1" or true/false depending on the
+// driver path; Boolean("0") is true, so normalise explicitly.
+const toBool = (v: any): boolean => v === true || v === 1 || v === '1' || v === 'true';
+
 const toRequisition = (r: any): Requisition => ({
   id: r.id,
   requisitionNumber: r.requisition_number,
@@ -76,8 +80,8 @@ const toRequisition = (r: any): Requisition => ({
   customFields: r.custom_fields ?? undefined,
   googleSheetConfig: r.google_sheet_config ?? undefined,
   googleFormConfig: r.google_form_config ?? undefined,
-  requireOfficerDeclaration: r.require_officer_declaration,
-  requireOfficialSealUpload: r.require_official_seal_upload,
+  requireOfficerDeclaration: toBool(r.require_officer_declaration),
+  requireOfficialSealUpload: toBool(r.require_official_seal_upload),
   attachmentNoticeDocUrl: r.attachment_notice_doc_url ?? undefined,
   orderDocumentName: r.order_document_name ?? undefined,
   orderDocumentUrl: r.order_document_url ?? undefined,
