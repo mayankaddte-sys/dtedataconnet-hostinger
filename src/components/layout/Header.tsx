@@ -8,7 +8,10 @@ import {
   DirectorateDesk, 
   FieldUnit 
 } from '../../types/portal';
+import { getPlacementCompanies, getPlacementSubmissions } from '../../lib/storage';
+import { countPlacementAlerts } from '../../utils/placementScope';
 import { 
+  Star,
   Building2, 
   GraduationCap, 
   Layers, 
@@ -86,6 +89,30 @@ export const Header: React.FC<HeaderProps> = ({
 
   const dropdownRef = useRef<HTMLDivElement>(null);
 
+  // Campus placement alert: drives the blinking star in the menu.
+  const [placementAlerts, setPlacementAlerts] = useState(0);
+  useEffect(() => {
+    if (!currentUser) { setPlacementAlerts(0); return; }
+    let cancelled = false;
+    const refresh = async () => {
+      try {
+        const [companies, subs] = await Promise.all([
+          getPlacementCompanies(),
+          currentUser.role === 'FIELD_ITI'
+            ? getPlacementSubmissions({ fieldUnitId: currentUser.fieldUnitId })
+            : Promise.resolve([])
+        ]);
+        if (!cancelled) setPlacementAlerts(countPlacementAlerts(currentUser, companies, subs, fieldUnits));
+      } catch {
+        if (!cancelled) setPlacementAlerts(0); // tables not created yet / offline: no alert
+      }
+    };
+    refresh();
+    window.addEventListener('placement-updated', refresh);
+    return () => { cancelled = true; window.removeEventListener('placement-updated', refresh); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUser?.id, currentUser?.role, currentUser?.fieldUnitId, fieldUnits.length]);
+
   // Close dropdown on outside click
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -161,11 +188,19 @@ export const Header: React.FC<HeaderProps> = ({
   const scopedNotices = getScopedNotices(currentUser, defaulterNotices, activeRequisitions, fieldUnits);
   const scopedNoticesCount = scopedNotices.length;
 
-  const menuItems: { id: PortalNavMenu; label: string; icon: React.ReactNode; badge?: number; badgeColor?: string; adminOnly?: boolean }[] = [
+  const menuItems: { id: PortalNavMenu; label: string; icon: React.ReactNode; badge?: number; badgeColor?: string; adminOnly?: boolean; blink?: boolean }[] = [
     {
       id: 'DASHBOARD',
       label: 'डैशबोर्ड',
       icon: <LayoutDashboard className="w-4 h-4" />
+    },
+    {
+      id: 'PLACEMENT' as PortalNavMenu,
+      label: 'कैंपस प्लेसमेंट',
+      icon: <Star className={`w-4 h-4 ${placementAlerts > 0 ? 'fill-amber-400 text-amber-400 placement-star-blink' : 'text-amber-400'}`} />,
+      badge: placementAlerts > 0 ? placementAlerts : undefined,
+      badgeColor: 'bg-amber-400 text-slate-900 font-bold',
+      blink: placementAlerts > 0
     },
     {
       id: 'REQUISITIONS',
@@ -707,7 +742,7 @@ export const Header: React.FC<HeaderProps> = ({
                     isActive
                       ? 'bg-indigo-600 text-white shadow-xs'
                       : 'text-slate-300 hover:text-white hover:bg-slate-800/90'
-                  }`}
+                  } ${item.blink && !isActive ? 'placement-menu-blink' : ''}`}
                 >
                   <span className={isActive ? 'text-white' : 'text-slate-400'}>
                     {item.icon}
@@ -781,7 +816,7 @@ export const Header: React.FC<HeaderProps> = ({
                     isActive
                       ? 'bg-indigo-600 text-white'
                       : 'text-slate-300 hover:bg-slate-800'
-                  }`}
+                  } ${item.blink && !isActive ? 'placement-menu-blink' : ''}`}
                 >
                   <div className="flex items-center gap-2.5">
                     {item.icon}
