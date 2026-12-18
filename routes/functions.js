@@ -1,5 +1,8 @@
 import express from 'express';
 import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
+import { STORAGE_DIR, ENABLED } from '../backend-lib/fileStore.js';
 import { sendEmail } from '../backend-lib/mailer.js';
 import { migrateBatch, migrationStatus, verifyMigrated } from '../backend-lib/fileMigration.js';
 
@@ -76,14 +79,25 @@ router.post('/send-email-batch', async (req, res) => {
 //   POST /api/functions/migrate-files   body: { "dryRun": true|false, "limit": 25 }
 //   GET  /api/functions/migrate-files            -> rows + MB still inside the DB
 //   GET  /api/functions/migrate-files?verify=1   -> re-hash every migrated file on disk
+// The admin token is read on EVERY request from either
+//   1) the ADMIN_MIGRATE_TOKEN environment variable, or
+//   2) the file  <storage folder>/migrate-token.txt   (line 1 = token, optional line 2 = UTC expiry)
+// Deleting the file (or the variable) switches the endpoint off immediately - no redeploy.
+function readAdminToken() {
+  if (process.env.ADMIN_MIGRATE_TOKEN) return { token: process.env.ADMIN_MIGRATE_TOKEN, until: process.env.ADMIN_MIGRATE_UNTIL || '' };
+  if (!ENABLED) return null;
+  try {
+    const lines = fs.readFileSync(path.join(STORAGE_DIR, 'migrate-token.txt'), 'utf8')
+      .replace(/^\uFEFF/, '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+    return lines[0] ? { token: lines[0], until: lines[1] || '' } : null;
+  } catch { return null; }
+}
 function adminOnly(req, res, next) {
-  const t = process.env.ADMIN_MIGRATE_TOKEN;
-  if (!t) return res.status(404).json({ error: 'Not enabled' });
-  // Optional automatic switch-off, e.g. ADMIN_MIGRATE_UNTIL=2026-12-19T18:00:00Z
-  const until = process.env.ADMIN_MIGRATE_UNTIL;
-  if (until && !(Date.now() < Date.parse(until))) return res.status(404).json({ error: 'Not enabled' });
+  const cfg = readAdminToken();
+  if (!cfg || cfg.token.length < 16) return res.status(404).json({ error: 'Not enabled' }); // too short = refused
+  if (cfg.until && !(Date.now() < Date.parse(cfg.until))) return res.status(404).json({ error: 'Not enabled' });
   const given = Buffer.from(String(req.header('x-admin-token') || ''));
-  const want = Buffer.from(t);
+  const want = Buffer.from(cfg.token);
   if (given.length !== want.length || !crypto.timingSafeEqual(given, want)) return res.status(403).json({ error: 'Forbidden' });
   next();
 }
