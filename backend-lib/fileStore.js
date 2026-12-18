@@ -23,11 +23,23 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // If neither exists, nothing is moved to disk and documents stay in MySQL exactly
 // as before - the app's own folder is replaced on every deploy, so it must never
 // be used for documents.
-const HOME_DEFAULT = path.join(os.homedir(), 'dte-files');
-const CONFIGURED = process.env.UPLOAD_DIR || (fs.existsSync(HOME_DEFAULT) ? HOME_DEFAULT : '');
+// The app runs from /home/<user>/domains/.../nodejs, so the account's home folder
+// can also be read from the app's own path - this works even if the host does not
+// pass HOME or UPLOAD_DIR to the Node process.
+const APP_HOME = (__dirname.match(/^(\/home\/[^/]+)\//) || [])[1] || null;
+const HOME_CANDIDATES = [path.join(os.homedir(), 'dte-files'), APP_HOME && path.join(APP_HOME, 'dte-files')].filter(Boolean);
+const HOME_FOUND = HOME_CANDIDATES.find((p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } });
+const CONFIGURED = process.env.UPLOAD_DIR || HOME_FOUND || '';
 export const ENABLED = !!CONFIGURED;
 export const STORAGE_DIR = CONFIGURED ? path.resolve(CONFIGURED) : path.join(__dirname, '..', 'storage-disabled');
-export const STORAGE_SOURCE = process.env.UPLOAD_DIR ? 'UPLOAD_DIR' : (ENABLED ? 'home folder dte-files' : 'none');
+export const STORAGE_SOURCE = process.env.UPLOAD_DIR ? 'UPLOAD_DIR' : (ENABLED ? 'dte-files folder in the account home' : 'none');
+// Paths only, never values of secrets: printed in the logs when storage is disabled.
+const STORAGE_DEBUG = {
+  uploadDirVariableSeen: !!process.env.UPLOAD_DIR,
+  processHome: os.homedir(),
+  homeFromAppPath: APP_HOME,
+  foldersLookedFor: HOME_CANDIDATES.map((p) => ({ path: p, exists: fs.existsSync(p) }))
+};
 
 // STRICT: once storage is enabled, a failed disk write must FAIL the save
 // (clear error, nothing stored) instead of silently putting the document back
@@ -149,7 +161,7 @@ export const rehydrate = (value) =>
 
 export function storageInfo({ probe = true } = {}) {
   if (!ENABLED) {
-    return { enabled: false, writable: false, strict: false, note: 'No permanent folder configured - documents stay in MySQL. Set UPLOAD_DIR.' };
+    return { enabled: false, writable: false, strict: false, note: 'No permanent folder found - documents stay in MySQL.', debug: STORAGE_DEBUG };
   }
   if (!probe) { // read-only check: never creates folders or files
     try { fs.accessSync(STORAGE_DIR, fs.constants.W_OK); return { enabled: true, source: STORAGE_SOURCE, dir: STORAGE_DIR, writable: true, strict: STRICT }; }
