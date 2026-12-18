@@ -10,23 +10,29 @@
 // Files are named by the SHA-256 of their content: identical uploads are
 // stored once, and the marker for the same bytes is always the same string.
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-// Set UPLOAD_DIR to an ABSOLUTE path OUTSIDE the app folder so redeploys
-// never wipe it, e.g.  /home/u161347890/dte-files
-export const STORAGE_DIR = process.env.UPLOAD_DIR
-  ? path.resolve(process.env.UPLOAD_DIR)
-  : path.join(__dirname, '..', 'storage');
+// Where documents live. Enabled ONLY when a permanent folder is configured:
+//   1) UPLOAD_DIR (environment variable), or
+//   2) a folder named "dte-files" that already exists in the account's home folder.
+// If neither exists, nothing is moved to disk and documents stay in MySQL exactly
+// as before - the app's own folder is replaced on every deploy, so it must never
+// be used for documents.
+const HOME_DEFAULT = path.join(os.homedir(), 'dte-files');
+const CONFIGURED = process.env.UPLOAD_DIR || (fs.existsSync(HOME_DEFAULT) ? HOME_DEFAULT : '');
+export const ENABLED = !!CONFIGURED;
+export const STORAGE_DIR = CONFIGURED ? path.resolve(CONFIGURED) : path.join(__dirname, '..', 'storage-disabled');
+export const STORAGE_SOURCE = process.env.UPLOAD_DIR ? 'UPLOAD_DIR' : (ENABLED ? 'home folder dte-files' : 'none');
 
-// STRICT: once UPLOAD_DIR is configured, a failed disk write must FAIL the save
+// STRICT: once storage is enabled, a failed disk write must FAIL the save
 // (clear error, nothing stored) instead of silently putting the document back
 // into MySQL - that would hide a permissions/path problem and refill the DB.
-// Without UPLOAD_DIR (old setups) the previous behaviour is kept.
-export const STRICT = !!process.env.UPLOAD_DIR && process.env.FILE_STORE_STRICT !== 'false';
+export const STRICT = ENABLED && process.env.FILE_STORE_STRICT !== 'false';
 
 const MARK = 'dtefile://';
 const MARK_RE = /dtefile:\/\/([a-f0-9]{64})\.([a-z0-9]{1,8})/g;
@@ -75,6 +81,7 @@ const sha256File = (file) => crypto.createHash('sha256').update(fs.readFileSync(
  *    re-hashed too. The marker is returned only when the file on disk is proven good.
  *  On a disk problem: throws in STRICT mode, otherwise returns null (value stays in MySQL). */
 export function storeDataUrl(s, { dryRun = false } = {}) {
+  if (!ENABLED) return null; // no permanent folder configured: leave the value in MySQL
   const p = parseDataUrl(s);
   if (!p) return null;
   try {
@@ -141,18 +148,21 @@ export const rehydrate = (value) =>
   });
 
 export function storageInfo({ probe = true } = {}) {
+  if (!ENABLED) {
+    return { enabled: false, writable: false, strict: false, note: 'No permanent folder configured - documents stay in MySQL. Set UPLOAD_DIR.' };
+  }
   if (!probe) { // read-only check: never creates folders or files
-    try { fs.accessSync(STORAGE_DIR, fs.constants.W_OK); return { dir: STORAGE_DIR, writable: true, strict: STRICT }; }
-    catch (e) { return { dir: STORAGE_DIR, writable: false, strict: STRICT, error: e.code === 'ENOENT' ? 'folder does not exist yet' : e.message }; }
+    try { fs.accessSync(STORAGE_DIR, fs.constants.W_OK); return { enabled: true, source: STORAGE_SOURCE, dir: STORAGE_DIR, writable: true, strict: STRICT }; }
+    catch (e) { return { enabled: true, source: STORAGE_SOURCE, dir: STORAGE_DIR, writable: false, strict: STRICT, error: e.code === 'ENOENT' ? 'folder does not exist yet' : e.message }; }
   }
   try {
     fs.mkdirSync(STORAGE_DIR, { recursive: true });
     const probe = path.join(STORAGE_DIR, `.probe-${process.pid}`);
     fs.writeFileSync(probe, 'ok');
     fs.unlinkSync(probe);
-    return { dir: STORAGE_DIR, writable: true, strict: STRICT };
+    return { enabled: true, source: STORAGE_SOURCE, dir: STORAGE_DIR, writable: true, strict: STRICT };
   } catch (e) {
-    return { dir: STORAGE_DIR, writable: false, strict: STRICT, error: e.message };
+    return { enabled: true, source: STORAGE_SOURCE, dir: STORAGE_DIR, writable: false, strict: STRICT, error: e.message };
   }
 }
 

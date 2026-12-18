@@ -4,7 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import pool from '../config/db.js';
 import TABLES from './tables.js';
-import { externalize, storageInfo, checkStoredFile, STORAGE_DIR } from './fileStore.js';
+import { externalize, storageInfo, checkStoredFile, STORAGE_DIR, ENABLED } from './fileStore.js';
 
 const q = (id) => `\`${id}\``;
 const HAS_B64 = (c) => `INSTR(CAST(${q(c)} AS CHAR), ';base64,') > 0`;
@@ -98,6 +98,7 @@ export async function migrationStatus() {
  */
 export async function migrateBatch({ limit = 25, maxMs = 40000, dryRun = false } = {}) {
   const started = Date.now();
+  if (!ENABLED) throw new Error('Document storage is not enabled (UPLOAD_DIR not set / no dte-files folder). Nothing was changed.');
   if (!dryRun) {
     const info = storageInfo();
     if (!info.writable) throw new Error(`Storage folder not writable: ${info.dir} (${info.error})`);
