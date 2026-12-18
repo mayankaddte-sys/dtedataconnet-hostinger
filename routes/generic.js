@@ -1,6 +1,7 @@
 import express from 'express';
 import pool from '../config/db.js';
 import TABLES from '../backend-lib/tables.js';
+import { externalize, rehydrate } from '../backend-lib/fileStore.js';
 
 const router = express.Router();
 
@@ -17,7 +18,9 @@ function serializeRow(table, row) {
   const { json } = TABLES[table];
   const out = {};
 
-  for (const [key, value] of Object.entries(row)) {
+  for (const [key, rawValue] of Object.entries(row)) {
+    // Big base64 documents go to disk; only a short marker is stored in MySQL.
+    const value = externalize(rawValue);
     if (
       json.includes(key) &&
       value !== null &&
@@ -199,7 +202,7 @@ router.get('/:table', async (req, res) => {
       );
 
     res.json({
-      data: rows,
+      data: rehydrate(rows),
       error: null
     });
   } catch (err) {

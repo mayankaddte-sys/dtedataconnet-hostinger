@@ -8,6 +8,7 @@ import apiKeyAuth from './backend-lib/apiKeyAuth.js';
 import genericRoutes from './routes/generic.js';
 import rpcRoutes from './routes/rpc.js';
 import functionRoutes from './routes/functions.js';
+import { storageInfo } from './backend-lib/fileStore.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -36,4 +37,5 @@ app.get('*', (_req, res) => {
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
   console.log(`DTE portal backend listening on port ${PORT}`);
+  console.log('File storage:', JSON.stringify(storageInfo()));
 });
