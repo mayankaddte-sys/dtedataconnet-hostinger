@@ -77,7 +77,8 @@ router.post('/send-email-batch', async (req, res) => {
 // Disabled unless ADMIN_MIGRATE_TOKEN is set in the environment; callers must
 // also send it in the x-admin-token header (on top of the normal x-api-key).
 //   POST /api/functions/migrate-files   body: { "dryRun": true|false, "limit": 25 }
-//   GET  /api/functions/migrate-files            -> rows + MB still inside the DB
+//   GET  /api/functions/migrate-files            -> light status (table sizes, progress, skipped rows)
+//   GET  /api/functions/migrate-files?full=1     -> also counts rows still holding base64 (slow; use AFTER migrating)
 //   GET  /api/functions/migrate-files?verify=1   -> re-hash every migrated file on disk
 // The admin token is read on EVERY request from either
 //   1) the ADMIN_MIGRATE_TOKEN environment variable, or
@@ -105,14 +106,14 @@ router.get('/migrate-files', adminOnly, async (req, res) => {
   try {
     const data = req.query.verify
       ? await verifyMigrated({ offset: Number(req.query.offset) || 0 })
-      : await migrationStatus();
+      : await migrationStatus({ full: !!req.query.full });
     res.json({ data, error: null });
   } catch (e) { console.error(e); res.status(500).json({ error: e.message }); }
 });
 router.post('/migrate-files', adminOnly, async (req, res) => {
   try {
-    const { limit, dryRun } = req.body || {};
-    res.json({ data: await migrateBatch({ limit: Math.min(Number(limit) || 25, 100), dryRun: !!dryRun }), error: null });
+    const { limit, dryRun, restart } = req.body || {};
+    res.json({ data: await migrateBatch({ limit: Math.min(Number(limit) || 25, 100), dryRun: !!dryRun, restart: !!restart }), error: null });
   } catch (e) { console.error(e); res.status(500).json({ error: e.message }); }
 });
 
