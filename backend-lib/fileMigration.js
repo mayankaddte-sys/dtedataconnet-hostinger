@@ -35,8 +35,20 @@ function logLine(msg) {
 
 /* ------------------------------------------------------------------- status */
 
-/** Read-only preview: what is still inside MySQL, what cannot be moved, which
- *  tables are not covered by TABLES. Never writes anything. */
+const LARGE_UNSCANNED_MB = 200; // an uncovered table bigger than this is reported, not scanned
+
+async function tableSizes() {
+  const [r] = await pool.query(
+    `SELECT TABLE_NAME AS t, ROUND((DATA_LENGTH+INDEX_LENGTH)/1048576) AS mb
+       FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()`
+  );
+  return Object.fromEntries(r.map((x) => [x.t, Number(x.mb)]));
+}
+
+const PROGRESS_FILE = path.join(STORAGE_DIR, 'migration-progress.json');
+const loadProgress = () => { try { return JSON.parse(fs.readFileSync(PROGRESS_FILE, 'utf8')); } catch { return { cursors: {}, done: {} }; } };
+const saveProgress = (p) => { fs.mkdirSync(STORAGE_DIR, { recursive: true }); fs.writeFileSync(PROGRESS_FILE, JSON.stringify(p)); };
+
 async function pruneSkip(skip) {
   // forget entries whose row was deleted or no longer contains base64
   let changed = false;
@@ -53,19 +65,29 @@ async function pruneSkip(skip) {
   return skip;
 }
 
-export async function migrationStatus() {
+/**
+ * Light by default: table sizes (instant), progress, rows that cannot be moved, and
+ * tables outside TABLES. It does NOT read the big tables.
+ * { full: true } additionally counts the rows that still hold base64 - that reads every
+ * text column, so use it only AFTER the migration (tables are small by then).
+ */
+export async function migrationStatus({ full = false } = {}) {
   const skip = await pruneSkip(loadSkip());
   const cols = await allTextColumns();
+  const sizes = await tableSizes();
   const pending = [];
   const unregistered = [];
+  const unscanned = [];
   let totalMb = 0;
 
   for (const { t, c, registered } of cols) {
     if (!registered) {
+      if ((sizes[t] || 0) > LARGE_UNSCANNED_MB) { if (!unscanned.includes(t)) unscanned.push(t); continue; }
       const [[r]] = await pool.query(`SELECT COUNT(*) AS n FROM ${q(t)} WHERE ${HAS_B64(c)}`);
       if (r.n > 0) unregistered.push({ table: t, column: c, rows: Number(r.n) });
       continue;
     }
+    if (!full) continue;
     const pk = TABLES[t].pk;
     const ids = skippedIds(skip, t, c);
     const notIn = ids.length ? ` AND ${q(pk)} NOT IN (${ids.map(() => '?').join(',')})` : '';
@@ -80,89 +102,126 @@ export async function migrationStatus() {
       pending.push({ table: t, column: c, rows: Number(r.n), mb });
     }
   }
-  const skipped = Object.entries(skip).map(([k, v]) => ({ row: k, ...v }));
+  const progress = loadProgress();
   return {
     storage: storageInfo({ probe: false }),
-    totalMbStillInsideDb: +totalMb.toFixed(1),
-    pending,
-    skippedRows: skipped,
-    tablesNotCoveredByTABLES: unregistered
+    tableSizesMb: Object.fromEntries(Object.entries(sizes).filter(([, mb]) => mb > 0)),
+    progress: { tablesFinished: Object.keys(progress.done || {}), position: progress.cursors || {} },
+    pending: full ? pending : 'not counted (reading the big tables is slow) - add ?full=1 only after the migration',
+    totalMbStillInsideDb: full ? +totalMb.toFixed(1) : null,
+    skippedRows: Object.entries(skip).map(([k, v]) => ({ row: k, ...v })),
+    tablesNotCoveredByTABLES: unregistered,
+    largeTablesNotScanned: unscanned
   };
 }
 
 /* ----------------------------------------------------------------- migration */
 
+const PAGE = 3; // rows read per query - keeps memory small (one row can hold several MB)
+
 /**
- * Process up to `limit` rows (largest first), stopping early after `maxMs`.
- * dryRun is strictly read-only: no files, no folders, no DB changes.
+ * ONE pass over each table in primary-key order, remembering the position in
+ * migration-progress.json. Every call does a bounded amount of work (limit migrated
+ * rows or maxMs), so nothing is ever re-scanned and each call is short.
+ * dryRun is strictly read-only: no files, no folders, no DB changes, no progress saved.
+ * Calling again after "finished" starts a fresh (cheap) pass; { restart: true } forces it.
  */
-export async function migrateBatch({ limit = 25, maxMs = 40000, dryRun = false } = {}) {
+export async function migrateBatch({ limit = 25, maxMs = 40000, dryRun = false, restart = false } = {}) {
   const started = Date.now();
-  if (!ENABLED) throw new Error('Document storage is not enabled (UPLOAD_DIR not set / no dte-files folder). Nothing was changed.');
+  if (!ENABLED) throw new Error('Document storage is not enabled (no dte-files folder found). Nothing was changed.');
   if (!dryRun) {
     const info = storageInfo();
     if (!info.writable) throw new Error(`Storage folder not writable: ${info.dir} (${info.error})`);
   }
   const skip = loadSkip();
   let skipChanged = false;
-  let rowsDone = 0, bytesMoved = 0, newlySkipped = 0;
-  const errors = [];
+  let progress = restart || dryRun ? { cursors: {}, done: {} } : loadProgress();
+
   const cols = (await allTextColumns()).filter((x) => x.registered);
+  const byTable = {};
+  for (const c of cols) (byTable[c.t] ||= []).push(c);
+  const tableNames = Object.keys(byTable).sort();
+  if (!dryRun && tableNames.length && tableNames.every((t) => progress.done[t])) progress = { cursors: {}, done: {} };
 
-  outer:
-  for (const { t, c, d } of cols) {
-    const pk = TABLES[t].pk;
-    const ids = skippedIds(skip, t, c);
-    const notIn = ids.length ? ` AND ${q(pk)} NOT IN (${ids.map(() => '?').join(',')})` : '';
-    const [cand] = await pool.query(
-      `SELECT ${q(pk)} AS id FROM ${q(t)} WHERE ${HAS_B64(c)}${notIn}
-        ORDER BY CHAR_LENGTH(CAST(${q(c)} AS CHAR)) DESC LIMIT ?`,
-      [...ids, limit]
-    );
-    for (const { id } of cand) {
-      if (rowsDone >= limit || Date.now() - started > maxMs) break outer;
-      const [[row]] = await pool.query(`SELECT ${q(c)} AS v FROM ${q(t)} WHERE ${q(pk)} = ?`, [id]);
-      if (!row || row.v == null) continue;
+  let rowsDone = 0, examined = 0, bytesMoved = 0, newlySkipped = 0, stopped = false;
+  const errors = [];
 
-      let val = row.v;
-      if (typeof val === 'string' && (d === 'json')) { try { val = JSON.parse(val); } catch { /* keep text */ } }
-      const before = typeof val === 'string' ? val.length : JSON.stringify(val).length;
+  try {
+    for (const t of tableNames) {
+      if (progress.done[t]) continue;
+      const pk = TABLES[t].pk;
+      const tcols = byTable[t];
+      const colList = tcols.map((x) => q(x.c)).join(', ');
+      for (;;) {
+        if (rowsDone >= limit || Date.now() - started > maxMs) { stopped = true; break; }
+        const cur = progress.cursors[t];
+        const [rows] = await pool.query(
+          `SELECT ${q(pk)} AS __pk, ${colList} FROM ${q(t)} ${cur != null ? `WHERE ${q(pk)} > ?` : ''} ORDER BY ${q(pk)} LIMIT ?`,
+          cur != null ? [cur, PAGE] : [PAGE]
+        );
+        if (!rows.length) { progress.done[t] = true; break; }
 
-      let next;
-      try {
-        next = externalize(val, { dryRun }); // real run: written + re-opened + SHA-256 checked
-      } catch (e) {
-        errors.push({ table: t, column: c, id, error: e.message });
-        logLine(`FAILED ${t}.${c} id=${id}: ${e.message}`);
-        if (errors.length >= 5) break outer; // storage is clearly broken: stop, change nothing more
-        continue;
+        for (const row of rows) {
+          examined++;
+          const updates = {};
+          for (const { c } of tcols) {
+            let val = row[c];
+            if (val == null) continue;
+            const raw = typeof val === 'string' ? val : JSON.stringify(val);
+            if (!raw.includes(';base64,')) continue;
+            if (typeof val === 'string' && /^\s*[\[{]/.test(val)) { try { val = JSON.parse(val); } catch { /* keep as text */ } }
+            let next;
+            try {
+              next = externalize(val, { dryRun }); // real run: written + re-opened + SHA-256 checked
+            } catch (e) {
+              errors.push({ table: t, column: c, id: row.__pk, error: e.message });
+              logLine(`FAILED ${t}.${c} id=${row.__pk}: ${e.message}`);
+              if (errors.length >= 5) { stopped = true; break; } // storage is clearly broken: stop
+              continue;
+            }
+            const nextRaw = typeof next === 'string' ? next : JSON.stringify(next);
+            if (nextRaw.length >= raw.length) {
+              // nothing eligible here (e.g. only tiny data URLs): remember it, list it, never loop on it
+              skip[skipKey(t, c, row.__pk)] = { reason: 'no document large enough to move', chars: raw.length, at: new Date().toISOString() };
+              skipChanged = true; newlySkipped++;
+              continue;
+            }
+            updates[c] = nextRaw;
+            bytesMoved += raw.length - nextRaw.length;
+          }
+          if (stopped) break; // row not finished: cursor stays before it, it is retried next call
+          const names = Object.keys(updates);
+          if (names.length) {
+            if (!dryRun) {
+              await pool.query(
+                `UPDATE ${q(t)} SET ${names.map((k) => `${q(k)} = ?`).join(', ')} WHERE ${q(pk)} = ?`,
+                [...names.map((k) => updates[k]), row.__pk]
+              );
+              logLine(`OK ${t} id=${row.__pk} columns=${names.join(',')}`);
+            }
+            rowsDone++;
+          }
+          progress.cursors[t] = row.__pk;
+        }
+        if (stopped) break;
       }
-      const after = typeof next === 'string' ? next.length : JSON.stringify(next).length;
-
-      if (after >= before) {
-        // Nothing eligible in this value (e.g. only tiny data URLs, or unusual format).
-        // Remember it so it never blocks or loops; it is listed for manual review.
-        skip[skipKey(t, c, id)] = { reason: 'no document large enough to move', chars: before, at: new Date().toISOString() };
-        skipChanged = true; newlySkipped++;
-        continue;
-      }
-      if (!dryRun) {
-        const toSave = typeof next === 'string' ? next : JSON.stringify(next);
-        await pool.query(`UPDATE ${q(t)} SET ${q(c)} = ? WHERE ${q(pk)} = ?`, [toSave, id]);
-        logLine(`OK ${t}.${c} id=${id} freed ${((before - after) / 1048576).toFixed(2)} MB`);
-      }
-      rowsDone++;
-      bytesMoved += before - after;
+      if (stopped) break;
+    }
+  } finally {
+    if (!dryRun) {
+      try { if (skipChanged) saveSkip(skip); saveProgress(progress); } catch (e) { logLine(`could not save progress: ${e.message}`); }
     }
   }
-  if (skipChanged && !dryRun) saveSkip(skip);
+  const allDone = tableNames.length > 0 && tableNames.every((t) => progress.done[t]);
   return {
     dryRun,
     rowsMigrated: rowsDone,
+    rowsExamined: examined,
     mbMovedOutOfDb: +(bytesMoved / 1048576).toFixed(1),
     newlySkipped,
     errors: errors.slice(0, 20),
-    finished: rowsDone === 0 && errors.length === 0,
+    finished: allDone && errors.length === 0,
+    tablesFinished: Object.keys(progress.done),
     seconds: +((Date.now() - started) / 1000).toFixed(1)
   };
 }
@@ -222,7 +281,7 @@ export async function verifyMigrated({ offset = 0, maxMs = 30000 } = {}) {
 
   if (i < names.length) return { done: false, nextOffset: i, totalFiles: names.length, problemsSoFar: state.problems.length };
 
-  const status = await migrationStatus();
+  const status = await migrationStatus({ full: true });
   const disk = listDiskFiles();
   const referenced = new Set(names);
   const orphans = disk.filter((f) => !referenced.has(f.name));
@@ -232,7 +291,8 @@ export async function verifyMigrated({ offset = 0, maxMs = 30000 } = {}) {
     allReferencedFilesPresentAndCorrect: state.problems.length === 0,
     noMovableBase64LeftInDb: movableRowsLeft === 0,
     noLargeRowsSkipped: bigSkipped.length === 0,
-    noTablesOutsideTABLESWithBase64: status.tablesNotCoveredByTABLES.length === 0
+    noTablesOutsideTABLESWithBase64: status.tablesNotCoveredByTABLES.length === 0,
+    noLargeUncoveredTablesLeftUnscanned: status.largeTablesNotScanned.length === 0
   };
   return {
     done: true,
@@ -243,6 +303,7 @@ export async function verifyMigrated({ offset = 0, maxMs = 30000 } = {}) {
     stillInsideDb: status.pending,
     largeRowsSkipped: bigSkipped,
     tablesNotCoveredByTABLES: status.tablesNotCoveredByTABLES,
+    largeTablesNotScanned: status.largeTablesNotScanned,
     orphanFiles: { count: orphans.length, mb: +(orphans.reduce((a, f) => a + f.size, 0) / 1048576).toFixed(1), note: 'report only - nothing is deleted automatically' }
   };
 }
