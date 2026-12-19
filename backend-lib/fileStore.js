@@ -23,22 +23,32 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // If neither exists, nothing is moved to disk and documents stay in MySQL exactly
 // as before - the app's own folder is replaced on every deploy, so it must never
 // be used for documents.
-// The app runs from /home/<user>/domains/.../nodejs, so the account's home folder
-// can also be read from the app's own path - this works even if the host does not
-// pass HOME or UPLOAD_DIR to the Node process.
+// The app runs from /home/<user>/domains/<site>/hbuilds/versions/<id>/nodejs, so the
+// account home and the site folder can be read from the app's own path - this works
+// even if the host does not pass HOME or UPLOAD_DIR to the Node process.
+// Preferred location: <site folder>/dte-files  (inside the area Hostinger backs up,
+// outside public_html = never public, outside hbuilds = never wiped by a deploy).
+const SITE_ROOT = (__dirname.match(/^(\/home\/[^/]+\/domains\/[^/]+)\//) || [])[1] || null;
 const APP_HOME = (__dirname.match(/^(\/home\/[^/]+)\//) || [])[1] || null;
-const HOME_CANDIDATES = [path.join(os.homedir(), 'dte-files'), APP_HOME && path.join(APP_HOME, 'dte-files')].filter(Boolean);
-const HOME_FOUND = HOME_CANDIDATES.find((p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } });
-const CONFIGURED = process.env.UPLOAD_DIR || HOME_FOUND || '';
+const FOLDER_CANDIDATES = [...new Set([
+  SITE_ROOT && path.join(SITE_ROOT, 'dte-files'),
+  path.join(os.homedir(), 'dte-files'),
+  APP_HOME && path.join(APP_HOME, 'dte-files')
+].filter(Boolean))];
+const isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
+const EXISTING = FOLDER_CANDIDATES.filter(isDir);
+const CONFIGURED = process.env.UPLOAD_DIR || EXISTING[0] || '';
 export const ENABLED = !!CONFIGURED;
 export const STORAGE_DIR = CONFIGURED ? path.resolve(CONFIGURED) : path.join(__dirname, '..', 'storage-disabled');
-export const STORAGE_SOURCE = process.env.UPLOAD_DIR ? 'UPLOAD_DIR' : (ENABLED ? 'dte-files folder in the account home' : 'none');
+export const STORAGE_SOURCE = process.env.UPLOAD_DIR ? 'UPLOAD_DIR' : (ENABLED ? 'dte-files folder found automatically' : 'none');
+// Older folders that may still hold documents saved earlier: READ-ONLY fallback, never written to.
+const LEGACY_DIRS = EXISTING.map((d) => path.resolve(d)).filter((d) => d !== STORAGE_DIR);
 // Paths only, never values of secrets: printed in the logs when storage is disabled.
 const STORAGE_DEBUG = {
   uploadDirVariableSeen: !!process.env.UPLOAD_DIR,
   processHome: os.homedir(),
-  homeFromAppPath: APP_HOME,
-  foldersLookedFor: HOME_CANDIDATES.map((p) => ({ path: p, exists: fs.existsSync(p) }))
+  siteFolderFromAppPath: SITE_ROOT,
+  foldersLookedFor: FOLDER_CANDIDATES.map((p) => ({ path: p, exists: isDir(p) }))
 };
 
 // STRICT: once storage is enabled, a failed disk write must FAIL the save
@@ -82,6 +92,14 @@ function parseDataUrl(s) {
 }
 
 const pathFor = (name) => path.join(STORAGE_DIR, name.slice(0, 2), name);
+// Where an existing document actually is: the current folder first, then older ones.
+function findFile(name) {
+  for (const dir of [STORAGE_DIR, ...LEGACY_DIRS]) {
+    const f = path.join(dir, name.slice(0, 2), name);
+    if (fs.existsSync(f)) return f;
+  }
+  return null;
+}
 
 const sha256File = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 
@@ -126,7 +144,8 @@ export function storeDataUrl(s, { dryRun = false } = {}) {
 }
 
 function loadMarker(name) {
-  const file = pathFor(name);
+  const file = findFile(name);
+  if (!file) throw new Error('file not found in any storage folder');
   const buf = fs.readFileSync(file);
   const ext = name.split('.').pop();
   let mime = MIME_BY_EXT[ext];
@@ -164,7 +183,7 @@ export function storageInfo({ probe = true } = {}) {
     return { enabled: false, writable: false, strict: false, note: 'No permanent folder found - documents stay in MySQL.', debug: STORAGE_DEBUG };
   }
   if (!probe) { // read-only check: never creates folders or files
-    try { fs.accessSync(STORAGE_DIR, fs.constants.W_OK); return { enabled: true, source: STORAGE_SOURCE, dir: STORAGE_DIR, writable: true, strict: STRICT }; }
+    try { fs.accessSync(STORAGE_DIR, fs.constants.W_OK); return { enabled: true, source: STORAGE_SOURCE, dir: STORAGE_DIR, olderFoldersStillRead: LEGACY_DIRS, writable: true, strict: STRICT }; }
     catch (e) { return { enabled: true, source: STORAGE_SOURCE, dir: STORAGE_DIR, writable: false, strict: STRICT, error: e.code === 'ENOENT' ? 'folder does not exist yet' : e.message }; }
   }
   try {
@@ -172,7 +191,7 @@ export function storageInfo({ probe = true } = {}) {
     const probe = path.join(STORAGE_DIR, `.probe-${process.pid}`);
     fs.writeFileSync(probe, 'ok');
     fs.unlinkSync(probe);
-    return { enabled: true, source: STORAGE_SOURCE, dir: STORAGE_DIR, writable: true, strict: STRICT };
+    return { enabled: true, source: STORAGE_SOURCE, dir: STORAGE_DIR, olderFoldersStillRead: LEGACY_DIRS, writable: true, strict: STRICT };
   } catch (e) {
     return { enabled: true, source: STORAGE_SOURCE, dir: STORAGE_DIR, writable: false, strict: STRICT, error: e.message };
   }
@@ -180,7 +199,7 @@ export function storageInfo({ probe = true } = {}) {
 
 /** Re-hash a stored file and compare with the SHA-256 in its name. */
 export function checkStoredFile(name) {
-  const file = pathFor(name);
-  if (!fs.existsSync(file)) return 'missing';
+  const file = findFile(name);
+  if (!file) return 'missing';
   return sha256File(file) === name.split('.')[0] ? 'ok' : 'corrupt';
 }
