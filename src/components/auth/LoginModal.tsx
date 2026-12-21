@@ -22,6 +22,7 @@ import {
   ShieldAlert 
 } from 'lucide-react';
 import { verifyUserCredentials } from '../../lib/storage';
+import { findViewerAccount } from '../../utils/viewerAccounts';
 
 interface LoginModalProps {
   isOpen: boolean;
@@ -267,6 +268,21 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           }, 500);
         } else {
           setAuthError('निदेशक लॉगिन हेतु पासवर्ड अमान्य है।');
+        }
+        return;
+      }
+
+      // Directorate view-only officers (Additional Directors / Joint Director HQ)
+      const viewer = findViewerAccount(identifier);
+      if (viewer) {
+        if (await verifyAny([viewer.id], enteredPass)) {
+          setAuthSuccess(`प्रमाणीकरण सफल! ${viewer.displayName} सत्र प्रारंभ हो रहा है...`);
+          setTimeout(() => {
+            onSelectUser(viewer);
+            onClose();
+          }, 500);
+        } else {
+          setAuthError('दर्ज किया गया पासवर्ड अमान्य है।');
         }
         return;
       }
