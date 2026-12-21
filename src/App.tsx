@@ -23,7 +23,7 @@ import {
   saveExtensions, 
   getStoredDefaulterNotices, 
   saveDefaulterNotices, 
-  getStoredUser, 
+  getStoredUser, clearCurrentUser, 
   saveCurrentUser, 
   deleteRequisition,
   deleteSubmission,
@@ -37,6 +37,7 @@ import {
 
 import { Header } from './components/layout/Header';
 import { LoginModal } from './components/auth/LoginModal';
+import { findViewerAccount } from './utils/viewerAccounts';
 import { DeskDashboard } from './components/desk/DeskDashboard';
 import { CreateRequisitionModal } from './components/desk/CreateRequisitionModal';
 import { RequisitionDetailView } from './components/desk/RequisitionDetailView';
@@ -267,6 +268,7 @@ export default function App() {
 
   const handleLogout = () => {
     if (window.confirm('क्या आप वर्तमान सत्र से लॉगआउट करना चाहते हैं?')) {
+      clearCurrentUser();
       setCurrentUser(null);
       setSelectedRequisition(null);
       setActiveMenu('DASHBOARD');
@@ -958,6 +960,12 @@ export default function App() {
         onRequireLoginTarget={handleRequireLoginTarget}
         onLogout={handleLogout}
       />
+
+      {findViewerAccount(currentUser.id) && (
+        <div className="bg-amber-100 border-b border-amber-300 text-amber-900 text-xs font-bold text-center px-4 py-2">
+          केवल देखने का लॉगिन (View Only) — इस खाते से कोई बदलाव सुरक्षित नहीं होगा।
+        </div>
+      )}
 
       {/* Main Container */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
