@@ -13,6 +13,7 @@ import { formatDateTime } from '../../utils/dateUtils';
 import { exportRequisitionDataToCSV } from '../../utils/exportUtils';
 import { dispatchManualEmailReminder } from '../../lib/emailReminderEngine';
 import { getStoredSubmissionById } from '../../lib/storage';
+import { buildSubmissionFileZips, saveZipParts } from '../../utils/bulkSubmissionFiles';
 import { AnswerView } from './AnswerView';
 import { checkArchiveEligibility } from '../../utils/archiveRules';
 import { EditRequisitionModal, EditRequisitionSaveOptions } from './EditRequisitionModal';
@@ -122,6 +123,12 @@ export const RequisitionDetailView: React.FC<RequisitionDetailViewProps> = ({
   const [noticeSentSuccess, setNoticeSentSuccess] = useState<boolean>(false);
   const [loadingSubmissionId, setLoadingSubmissionId] = useState<string | null>(null);
 
+  // Bulk download of all files submitted for this demand
+  const [bulkBusy, setBulkBusy] = useState<boolean>(false);
+  const [bulkProgress, setBulkProgress] = useState<{ done: number; total: number; label: string } | null>(null);
+  const [bulkMsg, setBulkMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const bulkCancelRef = React.useRef<boolean>(false);
+
   // Deadline Extension Modal
   const [isExtensionModalOpen, setIsExtensionModalOpen] = useState<boolean>(false);
   const [newDeadlineInput, setNewDeadlineInput] = useState<string>(
@@ -186,6 +193,53 @@ export const RequisitionDetailView: React.FC<RequisitionDetailViewProps> = ({
       alert(`सबमिशन विवरण लोड नहीं हो सका: ${error?.message || 'Unknown error'}`);
     } finally {
       setLoadingSubmissionId(null);
+    }
+  };
+
+  // units shown in the table (zone / status / search filters applied) that have submitted
+  const bulkUnits = filteredUnits.filter(u => reqSubmissions.some(sb => sb.fieldUnitId === u.id));
+
+  const handleBulkDownload = async () => {
+    if (bulkUnits.length === 0) {
+      alert('चुने गए फ़िल्टर में किसी इकाई का सबमिशन नहीं है।');
+      return;
+    }
+    const scope = selectedZone === 'ALL' ? 'सभी मण्डल' : `मण्डल: ${selectedZone}`;
+    if (!window.confirm(
+      `${bulkUnits.length} इकाइयों (${scope}) की जमा की हुई सभी फ़ाइलें ZIP में डाउनलोड होंगी।\n\n` +
+      'कुछ मिनट लग सकते हैं। इस दौरान यह पेज बंद न करें।\nजारी रखें?'
+    )) return;
+
+    bulkCancelRef.current = false;
+    setBulkBusy(true);
+    setBulkMsg(null);
+    setBulkProgress({ done: 0, total: bulkUnits.length, label: '' });
+    try {
+      const res = await buildSubmissionFileZips({
+        requisition,
+        units: bulkUnits,
+        submissions: reqSubmissions,
+        fetchFull: getStoredSubmissionById,
+        onProgress: setBulkProgress,
+        isCancelled: () => bulkCancelRef.current
+      });
+      await saveZipParts(res.parts);
+      const extra: string[] = [];
+      if (res.unitsWithoutFiles > 0) extra.push(`${res.unitsWithoutFiles} इकाइयों ने कोई फ़ाइल नहीं भेजी`);
+      if (res.failed.length > 0) extra.push(`${res.failed.length} इकाइयों की फ़ाइलें लोड नहीं हो सकीं (_failed.txt में सूची)`);
+      setBulkMsg({
+        type: res.failed.length > 0 ? 'err' : 'ok',
+        text: `${res.units} इकाइयों की ${res.files} फ़ाइलें (${res.totalMb} MB) डाउनलोड हो गईं` +
+          (res.parts.length > 1 ? ` — ${res.parts.length} ZIP भागों में, इंडेक्स शीट अंतिम भाग में है` : ' — इंडेक्स शीट _index.csv ZIP के अंदर है') +
+          (extra.length ? `। ${extra.join('; ')}` : '')
+      });
+    } catch (e: any) {
+      setBulkMsg(e?.message === 'CANCELLED'
+        ? { type: 'err', text: 'डाउनलोड रद्द किया गया।' }
+        : { type: 'err', text: `ZIP नहीं बन सकी: ${e?.message || 'अज्ञात त्रुटि'}` });
+    } finally {
+      setBulkBusy(false);
+      setBulkProgress(null);
     }
   };
 
@@ -330,8 +384,41 @@ export const RequisitionDetailView: React.FC<RequisitionDetailViewProps> = ({
             <Download className="w-3.5 h-3.5" />
             <span>Download CSV Report</span>
           </button>
+
+          {/* Download every file the units submitted (ZIP) */}
+          <button
+            onClick={handleBulkDownload}
+            disabled={bulkBusy || bulkUnits.length === 0}
+            className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors disabled:opacity-50"
+            title="तालिका में दिख रही इकाइयों की जमा की हुई सभी फ़ाइलें एक ZIP में (मण्डल-वार फ़ोल्डर)"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>{bulkBusy ? 'ZIP बन रही है...' : `सभी फ़ाइलें ZIP (${bulkUnits.length})`}</span>
+          </button>
         </div>
       </div>
+
+      {(bulkBusy || bulkMsg) && (
+        <div className={`p-3 rounded-xl text-xs border ${bulkBusy ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : bulkMsg?.type === 'ok' ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-800'}`}>
+          {bulkBusy && bulkProgress ? (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-3">
+                <span className="font-bold">फ़ाइलें इकट्ठा हो रही हैं: {bulkProgress.done} / {bulkProgress.total}</span>
+                <button onClick={() => { bulkCancelRef.current = true; }} className="px-2.5 py-1 rounded-md border border-emerald-300 bg-white text-emerald-800 font-bold">रद्द करें</button>
+              </div>
+              <div className="h-2 w-full bg-emerald-100 rounded-full overflow-hidden">
+                <div className="h-full bg-emerald-600 transition-all" style={{ width: `${bulkProgress.total ? Math.round((bulkProgress.done / bulkProgress.total) * 100) : 0}%` }} />
+              </div>
+              <div className="truncate text-emerald-700">{bulkProgress.label}</div>
+            </div>
+          ) : (
+            <div className="flex items-start justify-between gap-3">
+              <span>{bulkMsg?.text}</span>
+              <button onClick={() => setBulkMsg(null)} className="font-bold shrink-0">✕</button>
+            </div>
+          )}
+        </div>
+      )}
 
       {requisition.status === 'ARCHIVED' && (
         <div className="p-3 bg-slate-100 border border-slate-300 rounded-xl text-xs text-slate-700 flex items-center gap-2">
