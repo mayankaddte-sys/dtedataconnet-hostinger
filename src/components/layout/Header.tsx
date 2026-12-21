@@ -10,6 +10,7 @@ import {
 } from '../../types/portal';
 import { getPlacementCompanies, getPlacementSubmissions } from '../../lib/storage';
 import { countPlacementAlerts } from '../../utils/placementScope';
+import { VIEWER_ACCOUNTS } from '../../utils/viewerAccounts';
 import { 
   Star,
   Building2, 
@@ -83,7 +84,7 @@ export const Header: React.FC<HeaderProps> = ({
   onLogout
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [openDropdown, setOpenDropdown] = useState<'SECTIONS' | 'JD' | 'ITI' | null>(null);
+  const [openDropdown, setOpenDropdown] = useState<'DIRECTOR' | 'SECTIONS' | 'JD' | 'ITI' | null>(null);
   const [itiSearchQuery, setItiSearchQuery] = useState('');
   const [selectedMandalFilter, setSelectedMandalFilter] = useState('ALL');
 
@@ -155,6 +156,16 @@ export const Header: React.FC<HeaderProps> = ({
     setMobileMenuOpen(false);
     if (onRequireLoginTarget) {
       onRequireLoginTarget({ type: 'DIRECTOR' });
+    } else {
+      onOpenLoginModal();
+    }
+  };
+
+  const loginAsViewer = (viewer: UserSession) => {
+    setOpenDropdown(null);
+    setMobileMenuOpen(false);
+    if (onRequireLoginTarget) {
+      onRequireLoginTarget({ type: 'DIRECTOR', data: viewer as any });
     } else {
       onOpenLoginModal();
     }
@@ -426,10 +437,11 @@ export const Header: React.FC<HeaderProps> = ({
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 flex-1 md:max-w-4xl relative">
             
             {/* MENU 1: Director of Training (निदेशक, प्रशिक्षण) */}
+            <div className="relative">
             <button
               id="login-menu-director"
-              onClick={loginAsDirector}
-              className={`flex items-center justify-between gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all border text-left group ${
+              onClick={() => setOpenDropdown(openDropdown === 'DIRECTOR' ? null : 'DIRECTOR')}
+              className={`w-full flex items-center justify-between gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all border text-left group ${
                 isDirectorAdmin
                   ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-md shadow-amber-500/20 font-black'
                   : 'bg-slate-800/90 hover:bg-amber-500/15 text-amber-300 border-amber-500/30 hover:border-amber-400'
@@ -450,6 +462,21 @@ export const Header: React.FC<HeaderProps> = ({
                 <ChevronRight className="w-3.5 h-3.5 text-amber-400/60 group-hover:translate-x-0.5 transition-transform shrink-0" />
               )}
             </button>
+
+              {openDropdown === 'DIRECTOR' && (
+                <div className="absolute left-0 top-full mt-1.5 w-72 bg-slate-900 border border-amber-500/40 rounded-2xl shadow-2xl z-50 p-1.5 space-y-1">
+                  <button onClick={loginAsDirector} className="w-full text-left p-2.5 rounded-xl text-xs font-bold text-amber-300 hover:bg-slate-800">
+                    निदेशक, प्रशिक्षण (Director of Training)
+                  </button>
+                  {VIEWER_ACCOUNTS.map(v => (
+                    <button key={v.id} onClick={() => loginAsViewer(v)} className="w-full flex items-center justify-between gap-2 text-left p-2.5 rounded-xl text-xs font-bold text-slate-200 hover:bg-slate-800">
+                      <span>{v.displayName}</span>
+                      <span className="text-[9px] font-mono text-amber-300 shrink-0">{v.code}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
 
             {/* MENU 2: Sections of Directorate (मुख्यालय प्रकोष्ठ लॉगिन) */}
             <div className="relative">
