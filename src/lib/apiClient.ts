@@ -1,3 +1,4 @@
+import { findViewerAccount } from '../utils/viewerAccounts';
 /**
  * Drop-in replacement for the Supabase client, built to match ONLY the
  * query patterns this app actually uses in storage.ts / emailPasswordReset.ts
@@ -112,6 +113,21 @@ type Filter = {
   type: 'eq' | 'neq';
   val: any;
 };
+
+// View-only Directorate logins may read, and change only their own password.
+const VIEW_ONLY_ERROR: ApiResult = {
+  data: null,
+  error: { message: 'यह केवल देखने (View Only) का लॉगिन है। बदलाव की अनुमति नहीं है।' }
+};
+
+function viewOnlySession() {
+  try {
+    const raw = sessionStorage.getItem('dte_portal_current_user_session');
+    return raw ? findViewerAccount(JSON.parse(raw).id) : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 class QueryBuilder {
   private table: string;
@@ -232,7 +248,9 @@ class QueryBuilder {
   ) {
     (async () => {
       try {
-        if (this.op === 'select') {
+        if (this.op !== 'select' && viewOnlySession()) {
+          resolve(VIEW_ONLY_ERROR);
+        } else if (this.op === 'select') {
           resolve(
             await apiFetch(
               `/${this.table}${this.buildQuery()}`,
@@ -283,6 +301,15 @@ export const apiClient = {
     fnName: string,
     params: Record<string, any> = {}
   ) {
+    const viewer = viewOnlySession();
+    if (
+      viewer &&
+      fnName === 'save_password_any' &&
+      !(params.p_identifiers || []).every((i: string) => i.toLowerCase() === viewer.id)
+    ) {
+      return Promise.resolve(VIEW_ONLY_ERROR);
+    }
+
     return apiFetch(
       `/rpc/${fnName}`,
       {
@@ -297,6 +324,8 @@ export const apiClient = {
       fnName: string,
       opts: { body?: any } = {}
     ) {
+      if (viewOnlySession()) return Promise.resolve(VIEW_ONLY_ERROR);
+
       return apiFetch(
         `/functions/${fnName}`,
         {
