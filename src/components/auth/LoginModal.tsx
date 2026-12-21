@@ -89,7 +89,21 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   // Initialize with preSelectedTarget if passed
   useEffect(() => {
     if (isOpen && preSelectedTarget) {
-      if (preSelectedTarget.type === 'DIRECTOR') {
+      const viewer = findViewerAccount(preSelectedTarget.data?.id);
+      if (viewer) {
+        setChallengeTarget({
+          session: viewer,
+          title: viewer.displayName,
+          subtitle: 'केवल देखने का लॉगिन (View Only)',
+          category: 'निदेशालय अधिकारी लॉगिन',
+          icon: <Crown className="w-6 h-6 text-amber-400" />,
+          email: viewer.email,
+          code: viewer.code
+        });
+        setChallengePassword('');
+        setChallengeError(null);
+        setChallengeSuccess(null);
+      } else if (preSelectedTarget.type === 'DIRECTOR') {
         initiateDirectorChallenge();
       } else if (preSelectedTarget.type === 'DESK' && preSelectedTarget.data) {
         initiateDeskChallenge(preSelectedTarget.data as DirectorateDesk);
