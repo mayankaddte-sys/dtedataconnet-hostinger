@@ -40,6 +40,7 @@ import {
   Lock,
   LogOut
 } from 'lucide-react';
+import { getRequisitionBucket } from '../../utils/requisitionBuckets';
 import { 
   getScopedRequisitions, 
   getScopedExtensions, 
@@ -192,7 +193,9 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   // Scoped data for this user
-  const scopedRequisitions = getScopedRequisitions(currentUser, activeRequisitions, fieldUnits);
+  const allScoped = getScopedRequisitions(currentUser, activeRequisitions, fieldUnits);
+  const inBucket = (b: string) => allScoped.filter(r => getRequisitionBucket(r, extensions) === b);
+  const scopedRequisitions = isDirectorate ? inBucket('LIVE') : allScoped;
   const scopedUrgentCount = scopedRequisitions.filter(r => r.priority === 'URGENT' || r.isAssemblyQuestion).length;
   const scopedExtensions = getScopedExtensions(currentUser, extensions, activeRequisitions, fieldUnits);
   const scopedPendingExtensionsCount = scopedExtensions.filter(e => e.status === 'PENDING').length;
@@ -220,6 +223,22 @@ export const Header: React.FC<HeaderProps> = ({
       badge: scopedUrgentCount > 0 ? scopedUrgentCount : scopedRequisitions.length,
       badgeColor: scopedUrgentCount > 0 ? 'bg-red-500 text-white' : 'bg-slate-700 text-slate-300'
     },
+    ...(isDirectorate ? [
+      {
+        id: 'LAPSED' as PortalNavMenu,
+        label: 'समय-सीमा समाप्त',
+        icon: <Clock className="w-4 h-4" />,
+        badge: inBucket('LAPSED').length || undefined,
+        badgeColor: 'bg-rose-600 text-white'
+      },
+      {
+        id: 'ARCHIVED' as PortalNavMenu,
+        label: 'संग्रहीत मांगें',
+        icon: <FolderOpen className="w-4 h-4" />,
+        badge: inBucket('ARCHIVED').length || undefined,
+        badgeColor: 'bg-slate-700 text-slate-300'
+      }
+    ] : []),
     {
       id: 'SUBMISSIONS_REPORT',
       label: 'सबमिशन एवं रिपोर्ट',
