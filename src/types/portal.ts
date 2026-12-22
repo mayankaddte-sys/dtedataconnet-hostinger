@@ -8,6 +8,8 @@ export type UserRole =
 export type PortalNavMenu =
   | 'DASHBOARD'
   | 'REQUISITIONS'
+  | 'LAPSED'
+  | 'ARCHIVED'
   | 'SUBMISSIONS_REPORT'
   | 'EXTENSIONS'
   | 'NOTICES'
