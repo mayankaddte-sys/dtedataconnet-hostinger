@@ -34,6 +34,7 @@ import {
   Download,
   Archive
 } from 'lucide-react';
+import { getRequisitionBucket } from '../../utils/requisitionBuckets';
 
 interface DeskDashboardProps {
   desk: DirectorateDesk;
@@ -66,10 +67,9 @@ export const DeskDashboard: React.FC<DeskDashboardProps> = ({
   // Requisitions belonging to this desk. Archived ones are kept out of the live list and the statistics.
   const allDeskRequisitions = requisitions.filter(r => r.deskId === desk.id);
   const deskRequisitions = allDeskRequisitions.filter(r => r.status !== 'ARCHIVED');
-  const archivedRequisitions = allDeskRequisitions.filter(r => r.status === 'ARCHIVED');
+  const liveRequisitions = deskRequisitions.filter(r => getRequisitionBucket(r, extensions) === 'LIVE');
 
   // Archive: which list is shown, and which demands are ready to be archived
-  const [listView, setListView] = useState<'ACTIVE' | 'ARCHIVED'>('ACTIVE');
   const [minAgeDays, setMinAgeDays] = useState<number>(0);
   const [readyOpen, setReadyOpen] = useState<boolean>(false);
   const [archivePicked, setArchivePicked] = useState<Set<string>>(new Set());
@@ -82,7 +82,7 @@ export const DeskDashboard: React.FC<DeskDashboardProps> = ({
     : [];
 
   // Filtered by priority and search
-  const filteredRequisitions = (listView === 'ARCHIVED' ? archivedRequisitions : deskRequisitions).filter(r => {
+  const filteredRequisitions = liveRequisitions.filter(r => {
     const matchesPriority = priorityFilter === 'ALL' || r.priority === priorityFilter;
     const matchesSearch = r.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
                           r.requisitionNumber.toLowerCase().includes(searchQuery.toLowerCase());
@@ -271,7 +271,7 @@ export const DeskDashboard: React.FC<DeskDashboardProps> = ({
 
       {/* Main Requisitions Section */}
       {/* Old demands with 100% compliance, ready to be moved to the archive */}
-      {onArchiveRequisitions && listView === 'ACTIVE' && readyToArchive.length > 0 && (
+      {onArchiveRequisitions && readyToArchive.length > 0 && (
         <div className="bg-amber-50/70 border border-amber-200 rounded-xl overflow-hidden">
           <button
             type="button"
@@ -372,20 +372,7 @@ export const DeskDashboard: React.FC<DeskDashboardProps> = ({
         {/* Table & Filter Header */}
         <div className="p-4 border-b border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row items-center justify-between gap-3">
 
-          <div className="flex items-center gap-1 bg-white p-1 rounded-lg border border-slate-200 text-xs shrink-0">
-            <button
-              onClick={() => setListView('ACTIVE')}
-              className={`px-3 py-1 rounded font-bold transition-colors ${listView === 'ACTIVE' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
-            >
-              सक्रिय ({deskRequisitions.length})
-            </button>
-            <button
-              onClick={() => setListView('ARCHIVED')}
-              className={`px-3 py-1 rounded font-bold transition-colors flex items-center gap-1 ${listView === 'ARCHIVED' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
-            >
-              <Archive className="w-3 h-3" /> संग्रहीत ({archivedRequisitions.length})
-            </button>
-          </div>
+          <span className="text-xs font-bold text-slate-800 shrink-0">चालू मांगें (Live): {liveRequisitions.length}</span>
           
           <div className="flex items-center gap-2 w-full sm:w-auto">
             <span className="text-xs font-bold text-slate-700 shrink-0">Priority Filter:</span>
@@ -431,18 +418,14 @@ export const DeskDashboard: React.FC<DeskDashboardProps> = ({
             <div className="py-12 text-center text-slate-500 space-y-3">
               <Inbox className="w-8 h-8 mx-auto text-slate-400" />
               <p className="text-sm font-medium">
-                {listView === 'ARCHIVED'
-                  ? 'संग्रह में अभी कोई मांग नहीं है।'
-                  : 'इस श्रेणी में कोई डेटा मांग आदेश उपलब्ध नहीं है (No demand orders in this category).'}
+                {'इस श्रेणी में कोई डेटा मांग आदेश उपलब्ध नहीं है (No demand orders in this category).'}
               </p>
-              {listView === 'ACTIVE' && (
-                <button
+                              <button
                   onClick={onCreateRequisition}
                   className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-xs font-bold hover:bg-indigo-700 transition-colors"
                 >
                   + Create First Demand Order
                 </button>
-              )}
             </div>
           ) : (
             filteredRequisitions.map((req) => {

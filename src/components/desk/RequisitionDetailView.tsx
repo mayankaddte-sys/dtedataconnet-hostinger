@@ -324,11 +324,14 @@ export const RequisitionDetailView: React.FC<RequisitionDetailViewProps> = ({
             const chk = checkArchiveEligibility(requisition, reqSubmissions);
             return (
               <button
-                disabled={archiveBusy || (!isArchived && !chk.eligible)}
+                disabled={archiveBusy}
                 onClick={async () => {
+                  const warn = !isArchived && !chk.eligible
+                    ? `\n\nध्यान दें: ${chk.reasons.join(' ')}\n`
+                    : '';
                   const msg = isArchived
                     ? 'यह मांग संग्रह से वापस सक्रिय सूची में लाएँ?'
-                    : 'यह मांग संग्रह (Archive) में भेजें?\n\nसक्रिय सूची, अनुपालन गणना और रिमाइंडर से यह हट जाएगी। डेटा सुरक्षित रहेगा और आप इसे संग्रह से कभी भी वापस ला सकते हैं।';
+                    : 'यह मांग संग्रह (Archive) में भेजें?\n\nसक्रिय सूची, अनुपालन गणना और रिमाइंडर से यह हट जाएगी। डेटा सुरक्षित रहेगा और आप इसे संग्रह से कभी भी वापस ला सकते हैं।' + warn;
                   if (!window.confirm(msg)) return;
                   setArchiveBusy(true);
                   try {
@@ -338,7 +341,7 @@ export const RequisitionDetailView: React.FC<RequisitionDetailViewProps> = ({
                     setArchiveBusy(false);
                   }
                 }}
-                title={isArchived ? 'संग्रह से वापस लाएँ' : chk.eligible ? 'पूर्ण अनुपालन वाली पुरानी मांग संग्रह में भेजें' : `संग्रह में नहीं भेजी जा सकती: ${chk.reasons.join(' ')}`}
+                title={isArchived ? 'संग्रह से वापस लाएँ' : 'मांग संग्रह में भेजें'}
                 className="px-3 py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-800 border border-slate-300 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isArchived ? <ArchiveRestore className="w-3.5 h-3.5" /> : <Archive className="w-3.5 h-3.5" />}
