@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Requisition, DirectorateDesk, SubmissionRecord, UserSession, FieldUnit } from '../../types/portal';
+import { ExtensionRequest, Requisition, DirectorateDesk, SubmissionRecord, UserSession, FieldUnit } from '../../types/portal';
 import { receivedFromTargets } from '../../utils/demandStats';
 import { PriorityBadge } from '../common/PriorityBadge';
 import { CountdownTimer } from '../common/CountdownTimer';
@@ -24,6 +24,7 @@ import {
   MapPin,
   ShieldCheck
 } from 'lucide-react';
+import { getRequisitionBucket, RequisitionBucket } from '../../utils/requisitionBuckets';
 
 interface RequisitionsListViewProps {
   requisitions: Requisition[];
@@ -35,6 +36,9 @@ interface RequisitionsListViewProps {
   onOpenSubmitModal?: (req: Requisition, existingSub?: SubmissionRecord) => void;
   onCreateRequisition?: () => void;
   onDeleteRequisition?: (requisitionId: string) => void;
+  /** Directorate menus: which set of demands to list */
+  bucket?: RequisitionBucket;
+  extensions?: ExtensionRequest[];
 }
 
 export const RequisitionsListView: React.FC<RequisitionsListViewProps> = ({
@@ -46,7 +50,9 @@ export const RequisitionsListView: React.FC<RequisitionsListViewProps> = ({
   onSelectRequisition,
   onOpenSubmitModal,
   onCreateRequisition,
-  onDeleteRequisition
+  onDeleteRequisition,
+  bucket = 'LIVE',
+  extensions = []
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDeskFilter, setSelectedDeskFilter] = useState('ALL');
@@ -66,7 +72,11 @@ export const RequisitionsListView: React.FC<RequisitionsListViewProps> = ({
   // - Desk: desk requisitions
   // - JD: requisitions targeting JD office OR ITIs in his mandal
   // - ITI: requisitions targeting this ITI
-  const relevantRequisitions = getScopedRequisitions(currentUser, requisitions, fieldUnits);
+  const scoped = getScopedRequisitions(currentUser, requisitions, fieldUnits);
+  // Field units keep seeing everything; the Directorate gets one list per bucket.
+  const relevantRequisitions = isDirectorate
+    ? scoped.filter(r => getRequisitionBucket(r, extensions) === bucket)
+    : scoped;
 
   const filteredRequisitions = relevantRequisitions.filter(req => {
     const matchesSearch = 
@@ -184,6 +194,7 @@ export const RequisitionsListView: React.FC<RequisitionsListViewProps> = ({
             >
               ⚡ Urgent Orders
             </button>
+            {!isDirectorate && (<>
             <button
               onClick={() => setStatusFilter('ACTIVE')}
               className={`px-3 py-1 text-xs font-bold rounded-md transition-all ${
@@ -204,6 +215,7 @@ export const RequisitionsListView: React.FC<RequisitionsListViewProps> = ({
             >
               ⚠️ Overdue
             </button>
+            </>)}
           </div>
 
           {/* Desk Filter (for admin / full view) */}
@@ -219,7 +231,7 @@ export const RequisitionsListView: React.FC<RequisitionsListViewProps> = ({
           </select>
 
           {/* Create Button */}
-          {isDirectorate && onCreateRequisition && (
+          {isDirectorate && bucket === 'LIVE' && onCreateRequisition && (
             <button
               onClick={onCreateRequisition}
               className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg shadow-xs flex items-center gap-1.5 transition-colors"
@@ -236,7 +248,7 @@ export const RequisitionsListView: React.FC<RequisitionsListViewProps> = ({
           <div className="flex items-center gap-2">
             <FileText className="w-4 h-4 text-indigo-600" />
             <h2 className="text-sm font-bold text-slate-900">
-              Data Demand Orders ({filteredRequisitions.length})
+              {!isDirectorate ? 'Data Demand Orders' : bucket === 'LAPSED' ? 'समय-सीमा समाप्त मांगें (Lapsed)' : bucket === 'ARCHIVED' ? 'संग्रहीत मांगें (Archived)' : 'चालू मांगें (Live)'} ({filteredRequisitions.length})
             </h2>
           </div>
           <span className="text-xs text-slate-500">
