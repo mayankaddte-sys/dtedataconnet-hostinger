@@ -300,28 +300,23 @@ export default function App() {
     }
   };
 
-  // Move old, fully-complied demands to the archive (or bring them back).
+  const canArchiveRequisitions =
+    currentUser?.role === 'DIRECTORATE_DESK' ||
+    (currentUser?.role === 'DIRECTORATE_ADMIN' && !findViewerAccount(currentUser.id));
+
+  // Move demands to the archive (or bring them back).
   // Allowed for the owning desk and the Directorate admin. Returns how many were changed.
   const handleArchiveRequisitions = async (ids: string[], archive: boolean, minDays = 0): Promise<number> => {
     const picked = requisitions.filter(r => ids.includes(r.id));
-    const mayChange = (r: Requisition) =>
-      currentUser?.role === 'DIRECTORATE_ADMIN' ||
-      (currentUser?.role === 'DIRECTORATE_DESK' && currentUser.deskId === r.deskId);
-    const allowed = picked.filter(mayChange);
+    // Every Directorate section (and the Director) may archive / restore any demand.
+    const allowed = canArchiveRequisitions ? picked : [];
     if (allowed.length < picked.length) {
-      window.alert('केवल संबंधित डेस्क अथवा निदेशालय प्रशासक ही मांग को संग्रह में भेज या वापस ला सकते हैं।');
+      window.alert('केवल निदेशालय के प्रकोष्ठ एवं निदेशक ही मांग को संग्रह में भेज या वापस ला सकते हैं।');
     }
 
     const changed = new Map<string, Requisition>();
     const skipped: string[] = [];
     for (const r of allowed) {
-      if (archive) {
-        const chk = checkArchiveEligibility(r, submissions, minDays);
-        if (!chk.eligible) {
-          skipped.push(`${r.requisitionNumber}: ${chk.reasons.join(' ')}`);
-          continue;
-        }
-      }
       const entry = {
         id: `edit_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
         at: new Date().toISOString(),
@@ -999,8 +994,7 @@ export default function App() {
                 : undefined
             }
             onArchiveRequisition={
-              currentUser.role === 'DIRECTORATE_ADMIN' ||
-              (currentUser.role === 'DIRECTORATE_DESK' && currentUser.deskId === selectedRequisition.deskId)
+              canArchiveRequisitions
                 ? handleArchiveRequisitions
                 : undefined
             }
@@ -1046,8 +1040,7 @@ export default function App() {
                     onCreateRequisition={() => setIsCreateReqModalOpen(true)}
                     onRespondExtension={handleRespondExtension}
                     onArchiveRequisitions={
-                      currentUser.role === 'DIRECTORATE_ADMIN' ||
-                      (currentUser.role === 'DIRECTORATE_DESK' && currentUser.deskId === currentDesk.id)
+                      canArchiveRequisitions
                         ? handleArchiveRequisitions
                         : undefined
                     }
@@ -1077,8 +1070,11 @@ export default function App() {
             )}
 
             {/* MENU TAB 2: DATA REQUISITIONS */}
-            {activeMenu === 'REQUISITIONS' && (
+            {(activeMenu === 'REQUISITIONS' || activeMenu === 'LAPSED' || activeMenu === 'ARCHIVED') && (
               <RequisitionsListView
+                key={activeMenu}
+                bucket={activeMenu === 'REQUISITIONS' ? 'LIVE' : activeMenu}
+                extensions={extensions}
                 requisitions={requisitions}
                 desks={desks}
                 submissions={submissions}
