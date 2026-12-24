@@ -4,7 +4,7 @@
 import { CustomFieldDefinition, CustomFieldType } from '../types/portal';
 import { validateCustomFields } from './fieldValue';
 
-const FIELD_TYPES: CustomFieldType[] = ['text', 'textarea', 'number', 'date', 'select', 'radio', 'checkbox', 'file', 'table_grid', 'repeat_group'];
+const FIELD_TYPES: CustomFieldType[] = ['text', 'textarea', 'number', 'date', 'select', 'radio', 'checkbox', 'file', 'table_grid', 'item_checklist', 'repeat_group'];
 const COLUMN_TYPES = ['text', 'number', 'select', 'date'];
 
 export const FORM_TEMPLATE_FORMAT = 'dte-form-template';
