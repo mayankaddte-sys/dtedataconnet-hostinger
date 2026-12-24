@@ -13,7 +13,8 @@ import { formatDateTime, calculateCountdown } from '../../utils/dateUtils';
 import { DigitalSignaturePad } from './DigitalSignaturePad';
 import { useBlobPreviewUrl } from '../../utils/fileUtils';
 import { linkedRowCount, normalizeGridData } from '../../utils/fieldValue';
-import { GridInput, GroupInput, FileInput } from './DynamicFieldInputs';
+import { GridInput, ItemChecklistInput, GroupInput, FileInput } from './DynamicFieldInputs';
+import { checklistProblem } from '../../utils/itemChecklist';
 import { findMissingRequiredFile, MAX_SUBMISSION_CHARS } from '../../utils/fileFields';
 import { dropSlimFiles, hasSlimFiles, hydrateFiles } from '../../utils/attachments';
 import { getStoredSubmissionById } from '../../lib/storage';
@@ -305,6 +306,14 @@ export const SubmitDataModal: React.FC<SubmitDataModalProps> = ({
           alert(`\"${gf.label}\" की पंक्ति ${i + 1} में \"${miss.label}\" भरें।`);
           return;
         }
+      }
+    }
+
+    for (const cf of (requisition.customFields || []).filter(f => f.type === 'item_checklist')) {
+      const problem = checklistProblem(cf, formData[cf.id]);
+      if (problem) {
+        alert(problem);
+        return;
       }
     }
 
@@ -826,7 +835,14 @@ export const SubmitDataModal: React.FC<SubmitDataModalProps> = ({
                         )}
 
                         {/* Render by field type */}
-                        {field.type === 'table_grid' ? (
+                        {field.type === 'item_checklist' ? (
+                          <ItemChecklistInput
+                            field={field}
+                            value={formData[field.id]}
+                            disabled={isLocked}
+                            onChange={rows => handleFieldChange(field.id, rows)}
+                          />
+                        ) : field.type === 'table_grid' ? (
                           <GridInput
                             field={field}
                             data={formData}

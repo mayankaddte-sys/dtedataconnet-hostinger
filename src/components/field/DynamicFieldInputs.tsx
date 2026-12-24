@@ -5,6 +5,7 @@
 import React, { useRef, useState } from 'react';
 import { CustomFieldDefinition, FieldSubmissionData, TableColumnConfig, TableRowData, UploadedFile } from '../../types/portal';
 import { acceptAttr, allowedKinds, checkFile, filesOf, fmtBytes, FILE_KINDS, maxBytesOf, maxFilesOf } from '../../utils/fileFields';
+import { ChecklistRow, CHECKLIST_COLUMNS, YES, NO } from '../../utils/itemChecklist';
 import { linkedRowCount, columnTotal, sourceRowsFor, MAX_GRID_ROWS } from '../../utils/fieldValue';
 
 const cell =
@@ -614,6 +615,76 @@ export const GroupInput: React.FC<{
           <span className="text-[11px] text-slate-500">{blocks.length} {title} (अधिकतम {maxBlocks})</span>
         </div>
       )}
+    </div>
+  );
+};
+
+/* ---------- item checklist: supplied / installed / demo for every item ---------- */
+export const ItemChecklistInput: React.FC<{
+  field: CustomFieldDefinition;
+  value: unknown;
+  onChange: (rows: ChecklistRow[]) => void;
+  disabled?: boolean;
+}> = ({ field, value, onChange, disabled }) => {
+  const [search, setSearch] = useState('');
+  const items = field.options || [];
+  const rows: ChecklistRow[] = Array.isArray(value) ? (value as unknown as ChecklistRow[]) : [];
+  const byItem = new Map(rows.map(r => [r.item, r]));
+
+  const set = (item: string, key: 'supplied' | 'installed' | 'demo', v: string) => {
+    const r: ChecklistRow = { ...(byItem.get(item) || { item, supplied: '', installed: '', demo: '' }), [key]: v };
+    // a "No" also answers the later steps
+    if (r.supplied === NO) { r.installed = NO; r.demo = NO; }
+    else if (key === 'supplied') { r.installed = ''; r.demo = ''; }
+    if (r.installed === NO) r.demo = NO;
+    else if (key === 'installed') r.demo = '';
+    const m = new Map(byItem).set(item, r);
+    // keep answers of items that were later removed from the list
+    onChange([...items.filter(i => m.has(i)).map(i => m.get(i)!), ...rows.filter(x => !items.includes(x.item))]);
+  };
+
+  const q = search.trim().toLowerCase();
+  const done = items.filter(i => byItem.get(i)?.demo).length;
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center gap-2">
+        <input type="text" value={search} onChange={e => setSearch(e.target.value)} placeholder="मद खोजें..."
+          className="w-full text-xs px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg" />
+        <span className="text-[11px] font-bold text-indigo-700 whitespace-nowrap">भरी गई: {done} / {items.length}</span>
+      </div>
+      <div className="max-h-[28rem] overflow-auto border border-slate-200 rounded-lg">
+        <table className="min-w-full text-xs bg-white">
+          <thead className="bg-indigo-50 text-indigo-900 sticky top-0">
+            <tr>{CHECKLIST_COLUMNS.map(c => <th key={c.key} className="px-2 py-1.5 text-left font-bold">{c.label}</th>)}</tr>
+          </thead>
+          <tbody>
+            {items.filter(i => !q || i.toLowerCase().includes(q)).map(item => {
+              const r = byItem.get(item);
+              return (
+                <tr key={item} className="border-t border-slate-100 align-top">
+                  <td className="px-2 py-1.5 font-semibold text-slate-800 min-w-48">{item}</td>
+                  {(['supplied', 'installed', 'demo'] as const).map(key => (
+                    <td key={key} className="px-2 py-1.5">
+                      <select
+                        aria-label={`${item} ${key}`}
+                        value={r?.[key] || ''}
+                        disabled={disabled || (key === 'installed' && r?.supplied !== YES) || (key === 'demo' && r?.installed !== YES)}
+                        onChange={e => set(item, key, e.target.value)}
+                        className="text-xs px-1.5 py-1 bg-white border border-slate-300 rounded disabled:bg-slate-100"
+                      >
+                        <option value="">--</option>
+                        <option value={YES}>{YES}</option>
+                        <option value={NO}>{NO}</option>
+                      </select>
+                    </td>
+                  ))}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 };
