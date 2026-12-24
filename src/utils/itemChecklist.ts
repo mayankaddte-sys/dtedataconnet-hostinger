@@ -4,9 +4,14 @@ import { CustomFieldDefinition } from '../types/portal';
 export interface ChecklistRow {
   item: string;
   supplied: string;
+  qty?: number | string;
+  deliveryDate?: string;
   installed: string;
   demo: string;
 }
+
+/** Only this desk (आहरण एवं वितरण कार्य, भण्डार) may use the item checklist. */
+export const ITEM_CHECKLIST_DESK_ID = 'desk-ddo-store';
 
 export const YES = 'हाँ';
 export const NO = 'नहीं';
@@ -14,6 +19,8 @@ export const NO = 'नहीं';
 export const CHECKLIST_COLUMNS: { key: keyof ChecklistRow; label: string }[] = [
   { key: 'item', label: 'मद / मशीन' },
   { key: 'supplied', label: 'आपूर्ति हुई' },
+  { key: 'qty', label: 'मात्रा' },
+  { key: 'deliveryDate', label: 'आपूर्ति तिथि' },
   { key: 'installed', label: 'स्थापित' },
   { key: 'demo', label: 'प्रदर्शन (Demo) दिया गया' }
 ];
@@ -64,6 +71,9 @@ export function checklistProblem(field: CustomFieldDefinition, value: unknown): 
       if (field.required || r) return `"${item}" की आपूर्ति की स्थिति चुनें।`;
       continue;
     }
+    if (r.supplied === YES && !(Number.isInteger(Number(r.qty)) && Number(r.qty) > 0)) return `"${item}" की प्राप्त मात्रा (1 या अधिक) भरें।`;
+    if (r.supplied === YES && !r.deliveryDate) return `"${item}" की आपूर्ति तिथि भरें।`;
+    if (r.supplied === YES && r.deliveryDate! > new Date().toLocaleDateString('en-CA')) return `"${item}" की आपूर्ति तिथि भविष्य की नहीं हो सकती।`;
     if (r.supplied === YES && !r.installed) return `"${item}" की स्थापना की स्थिति चुनें।`;
     if (r.installed === YES && !r.demo) return `"${item}" के प्रदर्शन की स्थिति चुनें।`;
   }
