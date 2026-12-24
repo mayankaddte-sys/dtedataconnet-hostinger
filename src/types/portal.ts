@@ -117,6 +117,8 @@ export type CustomFieldType =
   | 'checkbox'
   | 'file'
   | 'table_grid'
+  /** tick the items received; every ticked item then asks quantity, challan, installation date, demo status */
+  | 'item_checklist'
   /** a block of sub-fields (incl. a nested table) repeated once per trade / batch / item */
   | 'repeat_group';
 
