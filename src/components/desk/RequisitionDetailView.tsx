@@ -15,6 +15,7 @@ import { dispatchManualEmailReminder } from '../../lib/emailReminderEngine';
 import { getStoredSubmissionById } from '../../lib/storage';
 import { buildSubmissionFileZips, saveZipParts } from '../../utils/bulkSubmissionFiles';
 import { AnswerView } from './AnswerView';
+import { ItemStatusTable } from './ItemStatusTable';
 import { checkArchiveEligibility } from '../../utils/archiveRules';
 import { EditRequisitionModal, EditRequisitionSaveOptions } from './EditRequisitionModal';
 import { PendencyListModal } from './PendencyListModal';
@@ -665,6 +666,8 @@ export const RequisitionDetailView: React.FC<RequisitionDetailViewProps> = ({
         </div>
 
       </div>
+
+      <ItemStatusTable requisition={requisition} units={targetUnits} submissions={reqSubmissions} />
 
       {/* Target Units Submission Matrix Table */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">

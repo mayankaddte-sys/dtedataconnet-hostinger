@@ -465,3 +465,31 @@ export const GroupFieldsEditor: React.FC<{
     </div>
   );
 };
+
+/** Items of an "item checklist" field: one item per line (names may contain commas). */
+export const ItemChecklistConfig: React.FC<{
+  field: CustomFieldDefinition;
+  onChange: (patch: Partial<CustomFieldDefinition>) => void;
+}> = ({ field, onChange }) => {
+  const [draft, setDraft] = useState<string | null>(null);
+  const text = draft ?? (field.options || []).join('\n');
+  return (
+    <div className="space-y-1.5">
+      <label className="text-[11px] font-bold text-slate-700 block">
+        मदों की सूची (हर पंक्ति में एक मशीन/उपकरण) — मद कभी भी जोड़ / हटा सकते हैं
+      </label>
+      <textarea
+        rows={8}
+        value={text}
+        onChange={e => {
+          setDraft(e.target.value);
+          onChange({ options: e.target.value.split('\n').map(s => s.trim()).filter(Boolean) });
+        }}
+        className="w-full text-xs px-2.5 py-1.5 bg-white border border-slate-300 rounded"
+      />
+      <div className="text-[11px] text-slate-500">
+        कुल मदें: {(field.options || []).length}. हर मद के लिए इकाई से आपूर्ति, स्थापना व प्रदर्शन (हाँ/नहीं) लिया जाएगा।
+      </div>
+    </div>
+  );
+};

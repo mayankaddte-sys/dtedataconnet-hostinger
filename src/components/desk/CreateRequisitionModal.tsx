@@ -49,7 +49,8 @@ import {
 } from 'lucide-react';
 import { ManageBunchesModal } from './ManageBunchesModal';
 import { generateFieldsFromPerforma } from '../../utils/performaParser';
-import { OptionsRangeHelper, RowSourceSelector, TableColumnsEditor, GroupFieldsEditor, makeEmptyGroup, FileFieldConfig, FILE_FIELD_DEFAULTS } from './FieldConfigParts';
+import { ITEM_CHECKLIST_DEFAULTS } from '../../utils/itemChecklist';
+import { OptionsRangeHelper, RowSourceSelector, TableColumnsEditor, GroupFieldsEditor, makeEmptyGroup, FileFieldConfig, FILE_FIELD_DEFAULTS, ItemChecklistConfig } from './FieldConfigParts';
 import { validateCustomFields } from '../../utils/fieldValue';
 import { exportFormTemplate, parseFormTemplate } from '../../utils/formTemplate';
 
@@ -368,6 +369,7 @@ export const CreateRequisitionModal: React.FC<CreateRequisitionModalProps> = ({
         type === 'select' ? 'ड्रॉपडाउन विकल्प फ़ील्ड' :
         type === 'date' ? 'नया दिनांक फ़ील्ड (Date)' :
         type === 'checkbox' ? 'नया चेकबॉक्स फ़ील्ड (Checkbox)' :
+        type === 'item_checklist' ? (ITEM_CHECKLIST_DEFAULTS.label as string) :
         type === 'table_grid' ? 'विवरण सूची (प्रत्येक की जानकारी भरें)' :
         type === 'repeat_group' ? 'दोहराया जाने वाला विवरण-खंड' :
         type === 'file' ? 'रिपोर्ट / दस्तावेज़ अपलोड करें' :
@@ -381,7 +383,8 @@ export const CreateRequisitionModal: React.FC<CreateRequisitionModalProps> = ({
         ? [{ id: `col_${Date.now().toString(36)}0`, label: 'नाम', type: 'text', required: true }]
         : undefined,
       ...(type === 'repeat_group' ? makeEmptyGroup() : {}),
-      ...(type === 'file' ? FILE_FIELD_DEFAULTS : {})
+      ...(type === 'file' ? FILE_FIELD_DEFAULTS : {}),
+      ...(type === 'item_checklist' ? ITEM_CHECKLIST_DEFAULTS : {})
     };
     setCustomFields([...customFields, newField]);
   };
@@ -1863,6 +1866,14 @@ export const CreateRequisitionModal: React.FC<CreateRequisitionModalProps> = ({
                     </button>
                     <button
                       type="button"
+                      onClick={() => handleAddCustomField('item_checklist')}
+                      className="px-2 py-1 bg-amber-100 hover:bg-amber-200 text-amber-900 rounded text-xs font-bold flex items-center gap-1"
+                      title="हर मद: आपूर्ति, स्थापना, प्रदर्शन"
+                    >
+                      <Plus className="w-3 h-3" /> प्राप्त मद चेकलिस्ट (Item Checklist)
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => handleAddCustomField('table_grid')}
                       className="px-2 py-1 bg-indigo-100 hover:bg-indigo-200 text-indigo-800 rounded text-xs font-bold flex items-center gap-1"
                       title="जैसे: कितने प्रशिक्षक हैं → उतनी पंक्तियों में उनका विवरण"
@@ -1993,6 +2004,12 @@ export const CreateRequisitionModal: React.FC<CreateRequisitionModalProps> = ({
                               }}
                             />
                             <TableColumnsEditor field={field} onChange={patch => handleUpdateField(field.id, patch)} />
+                          </div>
+                        )}
+
+                        {field.type === 'item_checklist' && (
+                          <div className="sm:col-span-2">
+                            <ItemChecklistConfig field={field} onChange={patch => handleUpdateField(field.id, patch)} />
                           </div>
                         )}
 

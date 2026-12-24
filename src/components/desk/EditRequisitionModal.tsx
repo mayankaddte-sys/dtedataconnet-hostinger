@@ -11,7 +11,8 @@ import {
   PriorityLevel,
   FieldUnit
 } from '../../types/portal';
-import { OptionsRangeHelper, RowSourceSelector, GroupFieldsEditor, TableColumnsEditor, makeEmptyGroup, FileFieldConfig, FILE_FIELD_DEFAULTS } from './FieldConfigParts';
+import { ITEM_CHECKLIST_DEFAULTS } from '../../utils/itemChecklist';
+import { OptionsRangeHelper, RowSourceSelector, GroupFieldsEditor, TableColumnsEditor, makeEmptyGroup, FileFieldConfig, FILE_FIELD_DEFAULTS, ItemChecklistConfig } from './FieldConfigParts';
 import { validateCustomFields } from '../../utils/fieldValue';
 import { PasteUnitsPanel } from './PasteUnitsPanel';
 import {
@@ -96,6 +97,7 @@ const FIELD_TYPE_LABELS: Record<CustomFieldType, string> = {
   checkbox: 'चेकबॉक्स (Checkbox)',
   file: 'फ़ाइल (File)',
   table_grid: 'तालिका (Table Grid)',
+  item_checklist: 'प्राप्त मद चेकलिस्ट (Item Checklist)',
   repeat_group: 'दोहराया जाने वाला खंड (जैसे ट्रेड-वार विवरण)'
 };
 
@@ -392,7 +394,8 @@ export const EditRequisitionModal: React.FC<EditRequisitionModalProps> = ({
         ? { tableColumns: [{ id: uid('col'), label: '', type: 'text' as const }] }
         : {}),
       ...(type === 'repeat_group' ? { label: 'विवरण-खंड', ...makeEmptyGroup() } : {}),
-      ...(type === 'file' ? { label: 'रिपोर्ट / दस्तावेज़ अपलोड करें', ...FILE_FIELD_DEFAULTS } : {})
+      ...(type === 'file' ? { label: 'रिपोर्ट / दस्तावेज़ अपलोड करें', ...FILE_FIELD_DEFAULTS } : {}),
+      ...(type === 'item_checklist' ? ITEM_CHECKLIST_DEFAULTS : {})
     };
     setFields(prev => [...prev, f]);
     setExpandedFieldId(id);
@@ -1080,6 +1083,7 @@ export const EditRequisitionModal: React.FC<EditRequisitionModalProps> = ({
                                   patch.tableColumns = [{ id: uid('col'), label: '', type: 'text' }];
                                 if (t === 'repeat_group' && !f.groupFields) Object.assign(patch, makeEmptyGroup());
                                 if (t === 'file' && !f.fileTypes) Object.assign(patch, FILE_FIELD_DEFAULTS);
+                                if (t === 'item_checklist' && !f.options?.length) Object.assign(patch, { options: ITEM_CHECKLIST_DEFAULTS.options });
                                 updateField(f.id, patch);
                               }}
                             >
@@ -1138,6 +1142,10 @@ export const EditRequisitionModal: React.FC<EditRequisitionModalProps> = ({
                               />
                             </div>
                           </div>
+                        )}
+
+                        {f.type === 'item_checklist' && (
+                          <ItemChecklistConfig field={f} onChange={patch => updateField(f.id, patch)} />
                         )}
 
                         {(f.type === 'select' || f.type === 'radio') && (

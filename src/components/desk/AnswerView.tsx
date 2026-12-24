@@ -5,6 +5,7 @@ import React from 'react';
 import { CustomFieldDefinition, FieldSubmissionData, TableRowData } from '../../types/portal';
 import { formatAnswer, columnTotal } from '../../utils/fieldValue';
 import { filesOf, fmtBytes } from '../../utils/fileFields';
+import { CHECKLIST_COLUMNS } from '../../utils/itemChecklist';
 
 const TableView: React.FC<{ field: CustomFieldDefinition; rows: TableRowData[] }> = ({ field, rows }) => (
   <div className="overflow-x-auto border border-slate-200 rounded-lg bg-white">
@@ -74,6 +75,29 @@ export const AnswerView: React.FC<{ field: CustomFieldDefinition; value: unknown
 
   if (field.type === 'table_grid' && Array.isArray(value)) {
     return <TableView field={field} rows={value as TableRowData[]} />;
+  }
+
+  if (field.type === 'item_checklist' && Array.isArray(value)) {
+    return (
+      <div className="overflow-x-auto font-normal">
+        <table className="min-w-full text-xs border border-slate-200 rounded-lg overflow-hidden bg-white">
+          <thead className="bg-indigo-50 text-indigo-900">
+            <tr>
+              <th className="px-2 py-1.5 text-left font-bold">#</th>
+              {CHECKLIST_COLUMNS.map(c => <th key={c.key} className="px-2 py-1.5 text-left font-bold">{c.label}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {(value as Record<string, unknown>[]).map((r, i) => (
+              <tr key={i} className="border-t border-slate-100 align-top">
+                <td className="px-2 py-1.5">{i + 1}</td>
+                {CHECKLIST_COLUMNS.map(c => <td key={c.key} className="px-2 py-1.5 text-slate-900">{String(r[c.key] ?? '')}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
   }
 
   if (field.type === 'repeat_group' && Array.isArray(value)) {
