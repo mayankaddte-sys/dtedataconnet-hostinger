@@ -3,7 +3,7 @@ import { Requisition, SubmissionRecord, FieldUnit } from '../../types/portal';
 import { getStoredSubmissionById } from '../../lib/storage';
 import { ChecklistRow, YES, NO } from '../../utils/itemChecklist';
 
-type Row = { district: string; unit: string; item: string; supplied: string; installed: string; demo: string };
+type Row = { district: string; unit: string; item: string; supplied: string; qty: string; deliveryDate: string; installed: string; demo: string };
 
 const FILTERS: [string, string, (r: Row) => boolean][] = [
   ['all', 'सभी स्थिति', () => true],
@@ -54,6 +54,8 @@ export const ItemStatusTable: React.FC<{
           unit: u.name,
           item: name,
           supplied: byItem.get(name)?.supplied || '',
+          qty: String(byItem.get(name)?.qty ?? ''),
+          deliveryDate: byItem.get(name)?.deliveryDate || '',
           installed: byItem.get(name)?.installed || '',
           demo: byItem.get(name)?.demo || ''
         }));
@@ -72,8 +74,8 @@ export const ItemStatusTable: React.FC<{
 
   const download = () => {
     const cell = (v: string) => `"${(/^[=+\-@]/.test(v) ? "'" + v : v).replace(/"/g, '""')}"`;
-    const csv = [['जनपद', 'इकाई', 'मद', 'आपूर्ति', 'स्थापित', 'प्रदर्शन'],
-      ...shown.map(r => [r.district, r.unit, r.item, r.supplied, r.installed, r.demo])]
+    const csv = [['जनपद', 'इकाई', 'मद', 'आपूर्ति', 'मात्रा', 'आपूर्ति तिथि', 'स्थापित', 'प्रदर्शन'],
+      ...shown.map(r => [r.district, r.unit, r.item, r.supplied, r.qty, r.deliveryDate, r.installed, r.demo])]
       .map(line => line.map(cell).join(',')).join('\r\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }));
@@ -110,7 +112,7 @@ export const ItemStatusTable: React.FC<{
           <div className="max-h-96 overflow-auto border border-slate-200 rounded-lg">
             <table className="min-w-full text-xs">
               <thead className="bg-indigo-50 text-indigo-900 sticky top-0">
-                <tr>{['जनपद', 'इकाई', 'मद', 'आपूर्ति', 'स्थापित', 'प्रदर्शन'].map(h => <th key={h} className="px-2 py-1.5 text-left">{h}</th>)}</tr>
+                <tr>{['जनपद', 'इकाई', 'मद', 'आपूर्ति', 'मात्रा', 'आपूर्ति तिथि', 'स्थापित', 'प्रदर्शन'].map(h => <th key={h} className="px-2 py-1.5 text-left">{h}</th>)}</tr>
               </thead>
               <tbody>
                 {shown.slice(0, 500).map((r, i) => (
@@ -119,6 +121,8 @@ export const ItemStatusTable: React.FC<{
                     <td className="px-2 py-1">{r.unit}</td>
                     <td className="px-2 py-1">{r.item}</td>
                     <td className="px-2 py-1">{r.supplied || '—'}</td>
+                    <td className="px-2 py-1">{r.qty || '—'}</td>
+                    <td className="px-2 py-1 whitespace-nowrap">{r.deliveryDate || '—'}</td>
                     <td className="px-2 py-1">{r.installed || '—'}</td>
                     <td className="px-2 py-1">{r.demo || '—'}</td>
                   </tr>
