@@ -49,7 +49,7 @@ import {
 } from 'lucide-react';
 import { ManageBunchesModal } from './ManageBunchesModal';
 import { generateFieldsFromPerforma } from '../../utils/performaParser';
-import { ITEM_CHECKLIST_DEFAULTS } from '../../utils/itemChecklist';
+import { ITEM_CHECKLIST_DEFAULTS, ITEM_CHECKLIST_DESK_ID } from '../../utils/itemChecklist';
 import { OptionsRangeHelper, RowSourceSelector, TableColumnsEditor, GroupFieldsEditor, makeEmptyGroup, FileFieldConfig, FILE_FIELD_DEFAULTS, ItemChecklistConfig } from './FieldConfigParts';
 import { validateCustomFields } from '../../utils/fieldValue';
 import { exportFormTemplate, parseFormTemplate } from '../../utils/formTemplate';
@@ -84,6 +84,12 @@ export const CreateRequisitionModal: React.FC<CreateRequisitionModalProps> = ({
 
   // Basic Details
   const [selectedDeskId, setSelectedDeskId] = useState<string>(initialDesk?.id || desks[0].id);
+  // the modal stays mounted across logins, so follow the logged-in desk
+  React.useEffect(() => {
+    if (activeDeskId) setSelectedDeskId(activeDeskId);
+  }, [activeDeskId]);
+  // decided by the logged-in desk, not by the desk picked in the dropdown
+  const canUseChecklist = activeDeskId === ITEM_CHECKLIST_DESK_ID && selectedDeskId === ITEM_CHECKLIST_DESK_ID;
   const [requisitionNumber, setRequisitionNumber] = useState<string>(() => {
     const code = initialDesk?.code || 'DTE-DESK';
     const rand = Math.floor(100 + Math.random() * 900);
@@ -425,6 +431,10 @@ export const CreateRequisitionModal: React.FC<CreateRequisitionModalProps> = ({
 
     const desk = desks.find(d => d.id === selectedDeskId);
     if (!desk) return;
+    if (!canUseChecklist && customFields.some(x => x.type === 'item_checklist')) {
+      alert('आइटम चेकलिस्ट केवल "आहरण एवं वितरण कार्य, भण्डार" अनुभाग के लिए है।');
+      return;
+    }
 
     // Determine target units based on 5 scope options
     let targetUnitIds: string[] = [];
@@ -1864,6 +1874,7 @@ export const CreateRequisitionModal: React.FC<CreateRequisitionModalProps> = ({
                     >
                       <Plus className="w-3 h-3" /> Checkbox
                     </button>
+                    {canUseChecklist && (
                     <button
                       type="button"
                       onClick={() => handleAddCustomField('item_checklist')}
@@ -1872,6 +1883,7 @@ export const CreateRequisitionModal: React.FC<CreateRequisitionModalProps> = ({
                     >
                       <Plus className="w-3 h-3" /> प्राप्त मद चेकलिस्ट (Item Checklist)
                     </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => handleAddCustomField('table_grid')}

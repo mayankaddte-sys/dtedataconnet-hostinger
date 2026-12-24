@@ -11,7 +11,7 @@ import {
   PriorityLevel,
   FieldUnit
 } from '../../types/portal';
-import { ITEM_CHECKLIST_DEFAULTS } from '../../utils/itemChecklist';
+import { ITEM_CHECKLIST_DEFAULTS, ITEM_CHECKLIST_DESK_ID } from '../../utils/itemChecklist';
 import { OptionsRangeHelper, RowSourceSelector, GroupFieldsEditor, TableColumnsEditor, makeEmptyGroup, FileFieldConfig, FILE_FIELD_DEFAULTS, ItemChecklistConfig } from './FieldConfigParts';
 import { validateCustomFields } from '../../utils/fieldValue';
 import { PasteUnitsPanel } from './PasteUnitsPanel';
@@ -1087,7 +1087,7 @@ export const EditRequisitionModal: React.FC<EditRequisitionModalProps> = ({
                                 updateField(f.id, patch);
                               }}
                             >
-                              {(Object.keys(FIELD_TYPE_LABELS) as CustomFieldType[]).map(t => (
+                              {(Object.keys(FIELD_TYPE_LABELS) as CustomFieldType[]).filter(t => t !== 'item_checklist' || requisition.deskId === ITEM_CHECKLIST_DESK_ID || f.type === t).map(t => (
                                 <option key={t} value={t}>{FIELD_TYPE_LABELS[t]}</option>
                               ))}
                             </select>
@@ -1251,7 +1251,7 @@ export const EditRequisitionModal: React.FC<EditRequisitionModalProps> = ({
               <div className="bg-white p-3 rounded-xl border border-dashed border-indigo-300">
                 <div className="font-bold text-indigo-900 mb-2">+ नया फ़ील्ड जोड़ें</div>
                 <div className="flex flex-wrap gap-1.5">
-                  {(Object.keys(FIELD_TYPE_LABELS) as CustomFieldType[])
+                  {(Object.keys(FIELD_TYPE_LABELS) as CustomFieldType[]).filter(t => t !== 'item_checklist' || requisition.deskId === ITEM_CHECKLIST_DESK_ID)
                     .map(t => (
                       <button
                         key={t}
