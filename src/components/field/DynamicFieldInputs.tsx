@@ -631,10 +631,10 @@ export const ItemChecklistInput: React.FC<{
   const rows: ChecklistRow[] = Array.isArray(value) ? (value as unknown as ChecklistRow[]) : [];
   const byItem = new Map(rows.map(r => [r.item, r]));
 
-  const set = (item: string, key: 'supplied' | 'installed' | 'demo', v: string) => {
+  const set = (item: string, key: 'supplied' | 'qty' | 'deliveryDate' | 'installed' | 'demo', v: string) => {
     const r: ChecklistRow = { ...(byItem.get(item) || { item, supplied: '', installed: '', demo: '' }), [key]: v };
     // a "No" also answers the later steps
-    if (r.supplied === NO) { r.installed = NO; r.demo = NO; }
+    if (r.supplied === NO) { r.qty = ''; r.deliveryDate = ''; r.installed = NO; r.demo = NO; }
     else if (key === 'supplied') { r.installed = ''; r.demo = ''; }
     if (r.installed === NO) r.demo = NO;
     else if (key === 'installed') r.demo = '';
@@ -664,7 +664,15 @@ export const ItemChecklistInput: React.FC<{
               return (
                 <tr key={item} className="border-t border-slate-100 align-top">
                   <td className="px-2 py-1.5 font-semibold text-slate-800 min-w-48">{item}</td>
-                  {(['supplied', 'installed', 'demo'] as const).map(key => (
+                  {(['supplied', 'qty', 'deliveryDate', 'installed', 'demo'] as const).map(key => key === 'qty' || key === 'deliveryDate' ? (
+                    <td key={key} className="px-2 py-1.5">
+                      <input type={key === 'qty' ? 'number' : 'date'} min={key === 'qty' ? 1 : undefined}
+                        max={key === 'deliveryDate' ? new Date().toLocaleDateString('en-CA') : undefined}
+                        aria-label={`${item} ${key}`} value={r?.[key] || ''}
+                        disabled={disabled || r?.supplied !== YES} onChange={e => set(item, key, e.target.value)}
+                        className={`${key === 'qty' ? 'w-16' : 'w-32'} text-xs px-1.5 py-1 bg-white border border-slate-300 rounded disabled:bg-slate-100`} />
+                    </td>
+                  ) : (
                     <td key={key} className="px-2 py-1.5">
                       <select
                         aria-label={`${item} ${key}`}
