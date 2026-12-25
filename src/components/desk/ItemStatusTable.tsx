@@ -1,18 +1,9 @@
 import React, { useState } from 'react';
 import { Requisition, SubmissionRecord, FieldUnit } from '../../types/portal';
 import { getStoredSubmissionById } from '../../lib/storage';
-import { ChecklistRow, YES, NO } from '../../utils/itemChecklist';
+import { ChecklistRow, ChecklistColumn, columnsOf, YES, NO } from '../../utils/itemChecklist';
 
-type Row = { district: string; unit: string; item: string; supplied: string; qty: string; deliveryDate: string; installed: string; demo: string };
-
-const FILTERS: [string, string, (r: Row) => boolean][] = [
-  ['all', 'सभी स्थिति', () => true],
-  ['notSupplied', 'आपूर्ति नहीं हुई', r => r.supplied === NO],
-  ['notInstalled', 'आपूर्ति हुई, स्थापित नहीं', r => r.supplied === YES && r.installed === NO],
-  ['noDemo', 'स्थापित, प्रदर्शन नहीं', r => r.installed === YES && r.demo === NO],
-  ['complete', 'पूर्ण (तीनों हाँ)', r => r.demo === YES],
-  ['blank', 'सूचना अप्राप्त', r => !r.supplied]
-];
+type Row = { district: string; unit: string; item: string; values: Record<string, string> };
 
 /** Unit x item table: supplied, installed, demo. */
 export const ItemStatusTable: React.FC<{
@@ -26,10 +17,17 @@ export const ItemStatusTable: React.FC<{
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [item, setItem] = useState('');
-  const [status, setStatus] = useState('all');
+  const [colId, setColId] = useState('');
+  const [want, setWant] = useState('');
   if (!fields.length) return null;
 
   const items = Array.from(new Set(fields.flatMap(f => f.options || [])));
+
+  const cols: ChecklistColumn[] = Array.from(
+    new Map<string, ChecklistColumn>(fields.flatMap(f => columnsOf(f)).map(c => [c.id, c] as [string, ChecklistColumn])).values()
+  );
+  const col = cols.find(c => c.id === colId);
+  const choices = col?.type === 'yesno' ? [YES, NO] : col?.type === 'select' ? col.options || [] : [];
 
   const load = async () => {
     setBusy(true);
@@ -53,11 +51,7 @@ export const ItemStatusTable: React.FC<{
           district: u.district,
           unit: u.name,
           item: name,
-          supplied: byItem.get(name)?.supplied || '',
-          qty: String(byItem.get(name)?.qty ?? ''),
-          deliveryDate: byItem.get(name)?.deliveryDate || '',
-          installed: byItem.get(name)?.installed || '',
-          demo: byItem.get(name)?.demo || ''
+          values: (byItem.get(name) || {}) as Record<string, string>
         }));
       })));
     } catch (e) {
@@ -68,15 +62,20 @@ export const ItemStatusTable: React.FC<{
   };
 
   const q = search.trim().toLowerCase();
-  const test = FILTERS.find(f => f[0] === status)![2];
+  const test = (r: Row) => {
+    if (!col || !want) return true;
+    const v = r.values[col.id] || '';
+    return want === '__blank' ? !v : want === '__filled' ? !!v : v === want;
+  };
   const shown = (rows || []).filter(r =>
     (!item || r.item === item) && test(r) && (!q || `${r.unit} ${r.district}`.toLowerCase().includes(q)));
+  const head = ['जनपद', 'इकाई', 'मद', ...cols.map(c => c.label)];
+  const line = (r: Row) => [r.district, r.unit, r.item, ...cols.map(c => String(r.values[c.id] || ''))];
 
   const download = () => {
     const cell = (v: string) => `"${(/^[=+\-@]/.test(v) ? "'" + v : v).replace(/"/g, '""')}"`;
-    const csv = [['जनपद', 'इकाई', 'मद', 'आपूर्ति', 'मात्रा', 'आपूर्ति तिथि', 'स्थापित', 'प्रदर्शन'],
-      ...shown.map(r => [r.district, r.unit, r.item, r.supplied, r.qty, r.deliveryDate, r.installed, r.demo])]
-      .map(line => line.map(cell).join(',')).join('\r\n');
+    const csv = [head, ...shown.map(line)]
+      .map(l => l.map(cell).join(',')).join('\r\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }));
     a.download = `item-status-${requisition.requisitionNumber.replace(/[^\w-]+/g, '-')}.csv`;
@@ -89,7 +88,7 @@ export const ItemStatusTable: React.FC<{
   return (
     <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="font-bold text-sm text-slate-900 mr-auto">मद स्थिति तालिका (Supplied / Installed / Demo)</h3>
+        <h3 className="font-bold text-sm text-slate-900 mr-auto">मद स्थिति तालिका</h3>
         <button type="button" onClick={load} disabled={busy} className="text-xs font-bold px-3 py-1.5 rounded-lg bg-indigo-600 text-white disabled:opacity-60">
           {busy ? 'लोड हो रहा है...' : rows ? 'रिफ्रेश' : 'तालिका देखें'}
         </button>
@@ -104,27 +103,29 @@ export const ItemStatusTable: React.FC<{
               <option value="">सभी मद</option>
               {items.map(i => <option key={i} value={i}>{i}</option>)}
             </select>
-            <select value={status} onChange={e => setStatus(e.target.value)} className={input}>
-              {FILTERS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+            <select value={colId} onChange={e => { setColId(e.target.value); setWant(''); }} className={input}>
+              <option value="">किसी कॉलम से फ़िल्टर</option>
+              {cols.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
             </select>
+            {col && (
+              <select value={want} onChange={e => setWant(e.target.value)} className={input}>
+                <option value="">सभी</option>
+                {choices.map(o => <option key={o} value={o}>{o}</option>)}
+                <option value="__filled">भरा हुआ</option>
+                <option value="__blank">खाली</option>
+              </select>
+            )}
             <span className="text-xs text-slate-600">{shown.length} पंक्तियाँ</span>
           </div>
           <div className="max-h-96 overflow-auto border border-slate-200 rounded-lg">
             <table className="min-w-full text-xs">
               <thead className="bg-indigo-50 text-indigo-900 sticky top-0">
-                <tr>{['जनपद', 'इकाई', 'मद', 'आपूर्ति', 'मात्रा', 'आपूर्ति तिथि', 'स्थापित', 'प्रदर्शन'].map(h => <th key={h} className="px-2 py-1.5 text-left">{h}</th>)}</tr>
+                <tr>{head.map((h, n) => <th key={n} className="px-2 py-1.5 text-left">{h}</th>)}</tr>
               </thead>
               <tbody>
                 {shown.slice(0, 500).map((r, i) => (
                   <tr key={i} className="border-t border-slate-100 align-top">
-                    <td className="px-2 py-1">{r.district}</td>
-                    <td className="px-2 py-1">{r.unit}</td>
-                    <td className="px-2 py-1">{r.item}</td>
-                    <td className="px-2 py-1">{r.supplied || '—'}</td>
-                    <td className="px-2 py-1">{r.qty || '—'}</td>
-                    <td className="px-2 py-1 whitespace-nowrap">{r.deliveryDate || '—'}</td>
-                    <td className="px-2 py-1">{r.installed || '—'}</td>
-                    <td className="px-2 py-1">{r.demo || '—'}</td>
+                    {line(r).map((v, n) => <td key={n} className="px-2 py-1">{v || '—'}</td>)}
                   </tr>
                 ))}
               </tbody>

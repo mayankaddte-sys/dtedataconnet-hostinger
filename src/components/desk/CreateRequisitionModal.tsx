@@ -88,8 +88,6 @@ export const CreateRequisitionModal: React.FC<CreateRequisitionModalProps> = ({
   React.useEffect(() => {
     if (activeDeskId) setSelectedDeskId(activeDeskId);
   }, [activeDeskId]);
-  // decided by the logged-in desk, not by the desk picked in the dropdown
-  const canUseChecklist = activeDeskId === ITEM_CHECKLIST_DESK_ID && selectedDeskId === ITEM_CHECKLIST_DESK_ID;
   const [requisitionNumber, setRequisitionNumber] = useState<string>(() => {
     const code = initialDesk?.code || 'DTE-DESK';
     const rand = Math.floor(100 + Math.random() * 900);
@@ -390,7 +388,7 @@ export const CreateRequisitionModal: React.FC<CreateRequisitionModalProps> = ({
         : undefined,
       ...(type === 'repeat_group' ? makeEmptyGroup() : {}),
       ...(type === 'file' ? FILE_FIELD_DEFAULTS : {}),
-      ...(type === 'item_checklist' ? ITEM_CHECKLIST_DEFAULTS : {})
+      ...(type === 'item_checklist' ? { ...ITEM_CHECKLIST_DEFAULTS, ...(selectedDeskId === ITEM_CHECKLIST_DESK_ID ? {} : { options: [] }) } : {})
     };
     setCustomFields([...customFields, newField]);
   };
@@ -431,10 +429,6 @@ export const CreateRequisitionModal: React.FC<CreateRequisitionModalProps> = ({
 
     const desk = desks.find(d => d.id === selectedDeskId);
     if (!desk) return;
-    if (!canUseChecklist && customFields.some(x => x.type === 'item_checklist')) {
-      alert('आइटम चेकलिस्ट केवल "आहरण एवं वितरण कार्य, भण्डार" अनुभाग के लिए है।');
-      return;
-    }
 
     // Determine target units based on 5 scope options
     let targetUnitIds: string[] = [];
@@ -1874,8 +1868,7 @@ export const CreateRequisitionModal: React.FC<CreateRequisitionModalProps> = ({
                     >
                       <Plus className="w-3 h-3" /> Checkbox
                     </button>
-                    {canUseChecklist && (
-                    <button
+                                        <button
                       type="button"
                       onClick={() => handleAddCustomField('item_checklist')}
                       className="px-2 py-1 bg-amber-100 hover:bg-amber-200 text-amber-900 rounded text-xs font-bold flex items-center gap-1"
@@ -1883,7 +1876,6 @@ export const CreateRequisitionModal: React.FC<CreateRequisitionModalProps> = ({
                     >
                       <Plus className="w-3 h-3" /> प्राप्त मद चेकलिस्ट (Item Checklist)
                     </button>
-                    )}
                     <button
                       type="button"
                       onClick={() => handleAddCustomField('table_grid')}

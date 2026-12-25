@@ -395,7 +395,7 @@ export const EditRequisitionModal: React.FC<EditRequisitionModalProps> = ({
         : {}),
       ...(type === 'repeat_group' ? { label: 'विवरण-खंड', ...makeEmptyGroup() } : {}),
       ...(type === 'file' ? { label: 'रिपोर्ट / दस्तावेज़ अपलोड करें', ...FILE_FIELD_DEFAULTS } : {}),
-      ...(type === 'item_checklist' ? ITEM_CHECKLIST_DEFAULTS : {})
+      ...(type === 'item_checklist' ? { ...ITEM_CHECKLIST_DEFAULTS, ...(requisition.deskId === ITEM_CHECKLIST_DESK_ID ? {} : { options: [] }) } : {})
     };
     setFields(prev => [...prev, f]);
     setExpandedFieldId(id);
@@ -1083,11 +1083,11 @@ export const EditRequisitionModal: React.FC<EditRequisitionModalProps> = ({
                                   patch.tableColumns = [{ id: uid('col'), label: '', type: 'text' }];
                                 if (t === 'repeat_group' && !f.groupFields) Object.assign(patch, makeEmptyGroup());
                                 if (t === 'file' && !f.fileTypes) Object.assign(patch, FILE_FIELD_DEFAULTS);
-                                if (t === 'item_checklist' && !f.options?.length) Object.assign(patch, { options: ITEM_CHECKLIST_DEFAULTS.options });
+                                if (t === 'item_checklist' && !f.options?.length) Object.assign(patch, { options: requisition.deskId === ITEM_CHECKLIST_DESK_ID ? ITEM_CHECKLIST_DEFAULTS.options : [] });
                                 updateField(f.id, patch);
                               }}
                             >
-                              {(Object.keys(FIELD_TYPE_LABELS) as CustomFieldType[]).filter(t => t !== 'item_checklist' || requisition.deskId === ITEM_CHECKLIST_DESK_ID || f.type === t).map(t => (
+                              {(Object.keys(FIELD_TYPE_LABELS) as CustomFieldType[]).map(t => (
                                 <option key={t} value={t}>{FIELD_TYPE_LABELS[t]}</option>
                               ))}
                             </select>
@@ -1251,7 +1251,7 @@ export const EditRequisitionModal: React.FC<EditRequisitionModalProps> = ({
               <div className="bg-white p-3 rounded-xl border border-dashed border-indigo-300">
                 <div className="font-bold text-indigo-900 mb-2">+ नया फ़ील्ड जोड़ें</div>
                 <div className="flex flex-wrap gap-1.5">
-                  {(Object.keys(FIELD_TYPE_LABELS) as CustomFieldType[]).filter(t => t !== 'item_checklist' || requisition.deskId === ITEM_CHECKLIST_DESK_ID)
+                  {(Object.keys(FIELD_TYPE_LABELS) as CustomFieldType[])
                     .map(t => (
                       <button
                         key={t}

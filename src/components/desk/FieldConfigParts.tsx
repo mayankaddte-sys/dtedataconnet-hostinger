@@ -1,3 +1,4 @@
+import { ChecklistColumn, columnsOf } from '../../utils/itemChecklist';
 /* Shared field-builder pieces used by the Create and Edit demand windows:
    - OptionsRangeHelper : "1 to 150" dropdown options in one click
    - RowSourceSelector  : table rows are typed by hand OR follow another field's answer
@@ -488,8 +489,57 @@ export const ItemChecklistConfig: React.FC<{
         className="w-full text-xs px-2.5 py-1.5 bg-white border border-slate-300 rounded"
       />
       <div className="text-[11px] text-slate-500">
-        कुल मदें: {(field.options || []).length}. हर मद के लिए इकाई से आपूर्ति, स्थापना व प्रदर्शन (हाँ/नहीं) लिया जाएगा।
+        कुल मदें: {(field.options || []).length}. हर मद के लिए इकाई नीचे दिए कॉलम भरेगी।
       </div>
+      <ChecklistColumnsEditor columns={columnsOf(field)} onChange={checklistColumns => onChange({ checklistColumns })} />
+    </div>
+  );
+};
+
+const ChecklistColumnsEditor: React.FC<{
+  columns: ChecklistColumn[];
+  onChange: (columns: ChecklistColumn[]) => void;
+}> = ({ columns, onChange }) => {
+  const patch = (i: number, p: Partial<ChecklistColumn>) => onChange(columns.map((c, n) => (n === i ? { ...c, ...p } : c)));
+  const move = (i: number, by: number) => {
+    const next = [...columns];
+    [next[i], next[i + by]] = [next[i + by], next[i]];
+    onChange(next);
+  };
+  const box = 'text-xs px-2 py-1 bg-white border border-slate-300 rounded';
+  const btn = 'text-xs px-2 py-1 border border-slate-300 rounded bg-white disabled:opacity-40';
+  return (
+    <div className="space-y-1.5">
+      <div className="text-[11px] font-bold text-slate-700">तालिका के कॉलम</div>
+      {columns.map((c, i) => (
+        <div key={c.id} className="flex flex-wrap items-center gap-1.5">
+          <input value={c.label} onChange={e => patch(i, { label: e.target.value })} placeholder="कॉलम का नाम" className={box} />
+          <select value={c.type} onChange={e => patch(i, { type: e.target.value as ChecklistColumn['type'] })} className={box}>
+            <option value="yesno">हाँ / नहीं</option>
+            <option value="text">टेक्स्ट</option>
+            <option value="number">संख्या</option>
+            <option value="date">तिथि</option>
+            <option value="select">ड्रॉपडाउन</option>
+          </select>
+          {c.type === 'select' && (
+            <input defaultValue={(c.options || []).join(', ')} placeholder="विकल्प (कॉमा से अलग)" className={box}
+              onChange={e => patch(i, { options: e.target.value.split(',').map(x => x.trim()).filter(Boolean) })} />
+          )}
+          {c.type === 'yesno' && (
+            <label className="text-[11px] flex items-center gap-1">
+              <input type="checkbox" checked={!!c.gate} onChange={e => patch(i, { gate: e.target.checked })} /> हाँ होने पर ही आगे के कॉलम
+            </label>
+          )}
+          <label className="text-[11px] flex items-center gap-1">
+            <input type="checkbox" checked={!c.optional} onChange={e => patch(i, { optional: !e.target.checked })} /> अनिवार्य
+          </label>
+          <button type="button" aria-label="ऊपर" disabled={i === 0} onClick={() => move(i, -1)} className={btn}>↑</button>
+          <button type="button" aria-label="नीचे" disabled={i === columns.length - 1} onClick={() => move(i, 1)} className={btn}>↓</button>
+          <button type="button" disabled={columns.length === 1} onClick={() => onChange(columns.filter((_, n) => n !== i))} className={btn}>हटाएँ</button>
+        </div>
+      ))}
+      <button type="button" className={btn}
+        onClick={() => onChange([...columns, { id: `col_${Date.now().toString(36)}`, label: '', type: 'text' }])}>+ कॉलम जोड़ें</button>
     </div>
   );
 };
