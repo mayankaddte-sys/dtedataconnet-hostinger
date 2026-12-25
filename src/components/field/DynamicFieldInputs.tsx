@@ -5,7 +5,7 @@
 import React, { useRef, useState } from 'react';
 import { CustomFieldDefinition, FieldSubmissionData, TableColumnConfig, TableRowData, UploadedFile } from '../../types/portal';
 import { acceptAttr, allowedKinds, checkFile, filesOf, fmtBytes, FILE_KINDS, maxBytesOf, maxFilesOf } from '../../utils/fileFields';
-import { ChecklistRow, CHECKLIST_COLUMNS, YES, NO } from '../../utils/itemChecklist';
+import { ChecklistRow, columnsOf, isOpen, YES, NO } from '../../utils/itemChecklist';
 import { linkedRowCount, columnTotal, sourceRowsFor, MAX_GRID_ROWS } from '../../utils/fieldValue';
 
 const cell =
@@ -619,7 +619,7 @@ export const GroupInput: React.FC<{
   );
 };
 
-/* ---------- item checklist: supplied / installed / demo for every item ---------- */
+/* ---------- item checklist: one row per item, columns defined by the section ---------- */
 export const ItemChecklistInput: React.FC<{
   field: CustomFieldDefinition;
   value: unknown;
@@ -628,35 +628,33 @@ export const ItemChecklistInput: React.FC<{
 }> = ({ field, value, onChange, disabled }) => {
   const [search, setSearch] = useState('');
   const items = field.options || [];
-  const rows: ChecklistRow[] = Array.isArray(value) ? (value as unknown as ChecklistRow[]) : [];
+  const cols = columnsOf(field);
+  const rows = Array.isArray(value) ? (value as unknown as ChecklistRow[]) : [];
   const byItem = new Map(rows.map(r => [r.item, r]));
 
-  const set = (item: string, key: 'supplied' | 'qty' | 'deliveryDate' | 'installed' | 'demo', v: string) => {
-    const r: ChecklistRow = { ...(byItem.get(item) || { item, supplied: '', installed: '', demo: '' }), [key]: v };
-    // a "No" also answers the later steps
-    if (r.supplied === NO) { r.qty = ''; r.deliveryDate = ''; r.installed = NO; r.demo = NO; }
-    else if (key === 'supplied') { r.installed = ''; r.demo = ''; }
-    if (r.installed === NO) r.demo = NO;
-    else if (key === 'installed') r.demo = '';
+  const set = (item: string, id: string, v: string) => {
+    const r = { ...(byItem.get(item) || { item }), [id]: v } as ChecklistRow;
+    // clear answers of columns that are now closed
+    cols.forEach((c, i) => { if (!isOpen(cols, i, r)) r[c.id] = ''; });
     const m = new Map(byItem).set(item, r);
     // keep answers of items that were later removed from the list
     onChange([...items.filter(i => m.has(i)).map(i => m.get(i)!), ...rows.filter(x => !items.includes(x.item))]);
   };
 
   const q = search.trim().toLowerCase();
-  const done = items.filter(i => byItem.get(i)?.demo).length;
+  const input = 'text-xs px-1.5 py-1 bg-white border border-slate-300 rounded disabled:bg-slate-100';
 
   return (
     <div className="space-y-2">
-      <div className="flex items-center gap-2">
-        <input type="text" value={search} onChange={e => setSearch(e.target.value)} placeholder="मद खोजें..."
-          className="w-full text-xs px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg" />
-        <span className="text-[11px] font-bold text-indigo-700 whitespace-nowrap">भरी गई: {done} / {items.length}</span>
-      </div>
+      <input type="text" value={search} onChange={e => setSearch(e.target.value)} placeholder="मद खोजें..."
+        className="w-full text-xs px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg" />
       <div className="max-h-[28rem] overflow-auto border border-slate-200 rounded-lg">
         <table className="min-w-full text-xs bg-white">
           <thead className="bg-indigo-50 text-indigo-900 sticky top-0">
-            <tr>{CHECKLIST_COLUMNS.map(c => <th key={c.key} className="px-2 py-1.5 text-left font-bold">{c.label}</th>)}</tr>
+            <tr>
+              <th className="px-2 py-1.5 text-left font-bold">मद</th>
+              {cols.map(c => <th key={c.id} className="px-2 py-1.5 text-left font-bold">{c.label}</th>)}
+            </tr>
           </thead>
           <tbody>
             {items.filter(i => !q || i.toLowerCase().includes(q)).map(item => {
@@ -664,29 +662,27 @@ export const ItemChecklistInput: React.FC<{
               return (
                 <tr key={item} className="border-t border-slate-100 align-top">
                   <td className="px-2 py-1.5 font-semibold text-slate-800 min-w-48">{item}</td>
-                  {(['supplied', 'qty', 'deliveryDate', 'installed', 'demo'] as const).map(key => key === 'qty' || key === 'deliveryDate' ? (
-                    <td key={key} className="px-2 py-1.5">
-                      <input type={key === 'qty' ? 'number' : 'date'} min={key === 'qty' ? 1 : undefined}
-                        max={key === 'deliveryDate' ? new Date().toLocaleDateString('en-CA') : undefined}
-                        aria-label={`${item} ${key}`} value={r?.[key] || ''}
-                        disabled={disabled || r?.supplied !== YES} onChange={e => set(item, key, e.target.value)}
-                        className={`${key === 'qty' ? 'w-16' : 'w-32'} text-xs px-1.5 py-1 bg-white border border-slate-300 rounded disabled:bg-slate-100`} />
-                    </td>
-                  ) : (
-                    <td key={key} className="px-2 py-1.5">
-                      <select
-                        aria-label={`${item} ${key}`}
-                        value={r?.[key] || ''}
-                        disabled={disabled || (key === 'installed' && r?.supplied !== YES) || (key === 'demo' && r?.installed !== YES)}
-                        onChange={e => set(item, key, e.target.value)}
-                        className="text-xs px-1.5 py-1 bg-white border border-slate-300 rounded disabled:bg-slate-100"
-                      >
-                        <option value="">--</option>
-                        <option value={YES}>{YES}</option>
-                        <option value={NO}>{NO}</option>
-                      </select>
-                    </td>
-                  ))}
+                  {cols.map((c, i) => {
+                    const common = {
+                      'aria-label': `${item} ${c.label}`,
+                      value: r?.[c.id] || '',
+                      disabled: disabled || !isOpen(cols, i, r),
+                      onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => set(item, c.id, e.target.value)
+                    };
+                    return (
+                      <td key={c.id} className="px-2 py-1.5">
+                        {c.type === 'yesno' || c.type === 'select' ? (
+                          <select {...common} className={input}>
+                            <option value="">--</option>
+                            {(c.type === 'yesno' ? [YES, NO] : c.options || []).map(o => <option key={o} value={o}>{o}</option>)}
+                          </select>
+                        ) : (
+                          <input {...common} type={c.type} min={c.type === 'number' ? 0 : undefined}
+                            className={`${input} ${c.type === 'number' ? 'w-20' : 'w-32'}`} />
+                        )}
+                      </td>
+                    );
+                  })}
                 </tr>
               );
             })}
