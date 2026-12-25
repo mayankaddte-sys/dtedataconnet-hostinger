@@ -156,6 +156,8 @@ export interface CustomFieldDefinition {
   max?: number;
   unit?: string;
   tableColumns?: TableColumnConfig[];
+  /** columns of an item_checklist field */
+  checklistColumns?: import('../utils/itemChecklist').ChecklistColumn[];
   /** table_grid only: id of a dropdown/number field whose answer sets how many rows to show */
   rowsFromFieldId?: string;
   /** table_grid only: rows come from a master list. The unit picks a division (in the field named by
