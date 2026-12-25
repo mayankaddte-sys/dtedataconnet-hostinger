@@ -1,29 +1,39 @@
 import { CustomFieldDefinition } from '../types/portal';
 
-/** Status of one item of an "item checklist" field. */
-export interface ChecklistRow {
-  item: string;
-  supplied: string;
-  qty?: number | string;
-  deliveryDate?: string;
-  installed: string;
-  demo: string;
-}
-
-/** Only this desk (आहरण एवं वितरण कार्य, भण्डार) may use the item checklist. */
+/** This desk (आहरण एवं वितरण कार्य, भण्डार) starts with the machine list; others start blank. */
 export const ITEM_CHECKLIST_DESK_ID = 'desk-ddo-store';
 
 export const YES = 'हाँ';
 export const NO = 'नहीं';
 
-export const CHECKLIST_COLUMNS: { key: keyof ChecklistRow; label: string }[] = [
-  { key: 'item', label: 'मद / मशीन' },
-  { key: 'supplied', label: 'आपूर्ति हुई' },
-  { key: 'qty', label: 'मात्रा' },
-  { key: 'deliveryDate', label: 'आपूर्ति तिथि' },
-  { key: 'installed', label: 'स्थापित' },
-  { key: 'demo', label: 'प्रदर्शन (Demo) दिया गया' }
+/** A column defined by the section. */
+export interface ChecklistColumn {
+  id: string;
+  label: string;
+  type: 'yesno' | 'text' | 'number' | 'date' | 'select';
+  options?: string[];
+  /** yes/no only: later columns open only when the answer is YES */
+  gate?: boolean;
+  optional?: boolean;
+}
+
+/** One item: its name plus a value per column id. */
+export type ChecklistRow = { item: string } & Record<string, string>;
+
+export const DEFAULT_COLUMNS: ChecklistColumn[] = [
+  { id: 'supplied', label: 'आपूर्ति हुई', type: 'yesno', gate: true },
+  { id: 'qty', label: 'मात्रा', type: 'number' },
+  { id: 'deliveryDate', label: 'आपूर्ति तिथि', type: 'date' },
+  { id: 'installed', label: 'स्थापित', type: 'yesno', gate: true },
+  { id: 'demo', label: 'प्रदर्शन (Demo) दिया गया', type: 'yesno' }
 ];
+
+export const columnsOf = (field: CustomFieldDefinition): ChecklistColumn[] =>
+  field.checklistColumns ?? DEFAULT_COLUMNS;
+
+/** A column is open only if every earlier "gate" column is answered YES. */
+export const isOpen = (cols: ChecklistColumn[], index: number, row?: ChecklistRow) =>
+  cols.slice(0, index).every(c => !(c.type === 'yesno' && c.gate) || row?.[c.id] === YES);
 
 /** Machines / equipment listed in ITI_Compliance_Hindi.xlsx */
 export const DEFAULT_CHECKLIST_ITEMS: string[] = [
@@ -61,21 +71,19 @@ export const ITEM_CHECKLIST_DEFAULTS: Partial<CustomFieldDefinition> = {
   options: DEFAULT_CHECKLIST_ITEMS
 };
 
-/** Hindi message for the first unanswered item, or null when all is filled. */
+/** Hindi message for the first missing answer, or null when all is filled. */
 export function checklistProblem(field: CustomFieldDefinition, value: unknown): string | null {
   const rows = (Array.isArray(value) ? value : []) as ChecklistRow[];
   const byItem = new Map(rows.map(r => [r.item, r]));
+  const cols = columnsOf(field);
   for (const item of field.options || []) {
     const r = byItem.get(item);
-    if (!r?.supplied) {
-      if (field.required || r) return `"${item}" की आपूर्ति की स्थिति चुनें।`;
-      continue;
+    if (!r && !field.required) continue;
+    for (let i = 0; i < cols.length; i++) {
+      const c = cols[i];
+      if (c.optional || !isOpen(cols, i, r)) continue;
+      if (!String(r?.[c.id] ?? '').trim()) return `"${item}" में "${c.label}" भरें।`;
     }
-    if (r.supplied === YES && !(Number.isInteger(Number(r.qty)) && Number(r.qty) > 0)) return `"${item}" की प्राप्त मात्रा (1 या अधिक) भरें।`;
-    if (r.supplied === YES && !r.deliveryDate) return `"${item}" की आपूर्ति तिथि भरें।`;
-    if (r.supplied === YES && r.deliveryDate! > new Date().toLocaleDateString('en-CA')) return `"${item}" की आपूर्ति तिथि भविष्य की नहीं हो सकती।`;
-    if (r.supplied === YES && !r.installed) return `"${item}" की स्थापना की स्थिति चुनें।`;
-    if (r.installed === YES && !r.demo) return `"${item}" के प्रदर्शन की स्थिति चुनें।`;
   }
   return null;
 }

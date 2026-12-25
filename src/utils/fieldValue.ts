@@ -1,5 +1,5 @@
 import { CustomFieldDefinition, FieldSubmissionData, TableRowData } from '../types/portal';
-import { CHECKLIST_COLUMNS } from './itemChecklist';
+import { columnsOf } from './itemChecklist';
 
 /** hard ceiling for rows in a table-grid field */
 export const MAX_GRID_ROWS = 300;
@@ -101,7 +101,7 @@ export function formatAnswer(value: unknown, field?: CustomFieldDefinition): str
         return (value as { name: string; size: number }[]).map(f => `${f.name} (${Math.max(1, Math.round(f.size / 1024))} KB)`).join('; ');
       if (field?.type === 'item_checklist')
         return (value as Record<string, unknown>[])
-          .map((r, i) => `${i + 1}) ${CHECKLIST_COLUMNS.map(c => `${c.label}: ${r[c.key] ?? ''}`).join('; ')}`)
+          .map((r, i) => `${i + 1}) ${r.item}; ${columnsOf(field).map(c => `${c.label}: ${r[c.id] ?? ''}`).join('; ')}`)
           .join('\n');
       if (field?.type === 'repeat_group' || (field?.groupFields && field.groupFields.length)) {
         const title = field?.itemLabel || field?.label || 'खंड';
@@ -137,6 +137,9 @@ export function validateCustomFields(fields: CustomFieldDefinition[], depth = 0)
     if (!f.label || !f.label.trim()) return 'सभी फ़ील्ड का नाम/प्रश्न भरा होना चाहिए।';
     if ((f.type === 'select' || f.type === 'radio') && (f.options || []).filter(o => o.trim()).length < 1)
       return `${name} के लिए कम से कम एक विकल्प दर्ज करें।`;
+
+    if (f.type === 'item_checklist' && f.checklistColumns?.some(c => !c.label.trim() || (c.type === 'select' && !c.options?.length)))
+      return `${name} के हर कॉलम का नाम (और ड्रॉपडाउन के विकल्प) भरें।`;
 
     if (f.type === 'item_checklist' && (f.options || []).filter(o => o.trim()).length < 1)
       return `${name} के लिए कम से कम एक मद (item) दर्ज करें।`;
